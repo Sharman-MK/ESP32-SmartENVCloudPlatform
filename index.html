@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 Smart Environment — Cloud Dashboard &amp; Hardware Twin</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-elev: #1e293b;
+      --bg-card: #162033;
+      --border: #2d3d59;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --indigo: #6366f1;
+      --cyan: #06b6d4;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 48%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    /* Top Header */
+    header {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 14px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+    }
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #34d399;
+    }
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .mode-seg {
+      display: inline-flex;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .mode-seg button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .mode-seg button.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    /* Navigation Tabs */
+    .nav-tabs {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 12px 22px 0;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      transition: all 0.18s;
+    }
+    .tab-btn:hover { color: var(--text); border-color: #475569; }
+    .tab-btn.active {
+      background: rgba(59, 130, 246, 0.18);
+      border-color: var(--primary);
+      color: #93c5fd;
+    }
+    .badge-count {
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 18px 22px 48px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Firebase Live Bar */
+    .firebase-bar {
+      display: none;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid #3b82f6;
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 18px;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .firebase-bar.visible { display: flex; }
+    .firebase-bar input {
+      flex: 1;
+      min-width: 240px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: Consolas, monospace;
+    }
+    .btn {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      padding: 8px 15px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-outline {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-outline:hover { background: #334155; }
+    .btn-green { background: #059669; }
+    .btn-green:hover { background: #047857; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: 0 10px 26px rgba(2, 6, 23, 0.35);
+    }
+    .kpi-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .pin-tag {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(148, 163, 184, 0.12);
+      color: #cbd5e1;
+    }
+    .kpi-val {
+      font-size: 31px;
+      font-weight: 800;
+      letter-spacing: -0.6px;
+      margin: 4px 0 10px;
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .kpi-unit { font-size: 15px; color: var(--muted); font-weight: 600; }
+    .meter {
+      height: 7px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 9px;
+    }
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+    .kpi-foot {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cond-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    /* Middle Two-Column Layout */
+    .mid-grid {
+      display: grid;
+      grid-template-columns: 1.02fr 1.25fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 980px) {
+      .mid-grid { grid-template-columns: 1fr; }
+    }
+    .section-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Cloud Switch Controls */
+    .switch-list {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+    }
+    .switch-info h4 { font-size: 13.5px; font-weight: 700; }
+    .switch-info p { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .toggle {
+      position: relative;
+      width: 50px;
+      height: 27px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider-tog {
+      position: absolute;
+      inset: 0;
+      background: #334155;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider-tog::before {
+      content: "";
+      position: absolute;
+      width: 21px;
+      height: 21px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    .toggle input:checked + .slider-tog { background: var(--primary); }
+    .toggle input:checked + .slider-tog.green { background: var(--green); }
+    .toggle input:checked + .slider-tog.amber { background: var(--amber); }
+    .toggle input:checked + .slider-tog::before { transform: translateX(23px); }
+
+    /* Simulator Sliders */
+    .sim-box {
+      margin-top: 16px;
+      padding-top: 15px;
+      border-top: 1px solid var(--border);
+    }
+    .sim-row { margin-bottom: 11px; }
+    .sim-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .sim-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 10px;
+    }
+    .preset-btn {
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--primary); color: #fff; }
+
+    /* Realistic 20x4 I2C LCD Module */
+    .lcd-pcb {
+      background: #064e3b;
+      border: 3px solid #047857;
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: inset 0 2px 8px rgba(0,0,0,0.6), 0 8px 20px rgba(0,0,0,0.35);
+      margin-bottom: 16px;
+    }
+    .lcd-pcb-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #a7f3d0;
+      font-family: Consolas, monospace;
+      margin-bottom: 7px;
+    }
+    .lcd-bezel {
+      background: #111827;
+      border-radius: 8px;
+      padding: 10px 12px;
+      border: 2px solid #1f2937;
+    }
+    .lcd-glass {
+      background: linear-gradient(180deg, #84cc16 0%, #65a30d 100%);
+      border-radius: 5px;
+      padding: 12px 16px;
+      box-shadow: inset 0 2px 10px rgba(26, 46, 5, 0.45);
+      font-family: 'Consolas', 'Courier New', monospace;
+      overflow-x: auto;
+    }
+    .lcd-row {
+      display: grid;
+      grid-template-columns: repeat(20, 1fr);
+      gap: 2px;
+      margin: 3px 0;
+      min-width: 340px;
+    }
+    .lcd-cell {
+      background: rgba(26, 46, 5, 0.12);
+      color: #142601;
+      font-weight: 800;
+      font-size: 16px;
+      text-align: center;
+      line-height: 22px;
+      height: 23px;
+      border-radius: 1.5px;
+      user-select: none;
+    }
+
+    /* Simulated Dual Relay & Loads */
+    .hw-loads {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 560px) {
+      .hw-loads { grid-template-columns: 1fr; }
+    }
+    .load-card {
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+    .load-card.lamp-active {
+      border-color: #f59e0b;
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.22);
+    }
+    .load-card.fan-active {
+      border-color: #38bdf8;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.22);
+    }
+    .load-visual {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: #0f172a;
+      border: 2px solid #334155;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: all 0.25s;
+    }
+    .lamp-active .load-visual {
+      background: radial-gradient(circle, #fef08a 10%, #f59e0b 75%);
+      border-color: #fde047;
+      box-shadow: 0 0 25px rgba(250, 204, 21, 0.75);
+    }
+    .fan-active .load-visual {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.15);
+    }
+    .fan-spin {
+      animation: spin 0.65s linear infinite;
+    }
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .relay-led {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+      margin-right: 5px;
+    }
+    .relay-led.on {
+      background: #ef4444;
+      box-shadow: 0 0 7px #ef4444;
+    }
+
+    /* Telemetry Chart */
+    .chart-wrap {
+      width: 100%;
+      height: 220px;
+      position: relative;
+    }
+    canvas#telemetryChart {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .leg-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 5px;
+    }
+
+    /* Google Sheets Preview Table */
+    .sheets-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .sheets-frame {
+      background: #ffffff;
+      color: #1e293b;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+    }
+    .sheets-titlebar {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .sheets-scroll {
+      overflow-x: auto;
+      max-height: 460px;
+      overflow-y: auto;
+    }
+    table.gsheet {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+    table.gsheet th {
+      background: #d9ead3;
+      color: #14532d;
+      font-weight: 700;
+      text-align: left;
+      padding: 9px 12px;
+      border: 1px solid #b7d7a8;
+      position: sticky;
+      top: 0;
+    }
+    table.gsheet td {
+      padding: 7px 12px;
+      border: 1px solid #e2e8f0;
+      font-family: Consolas, monospace;
+      color: #1e293b;
+    }
+    table.gsheet tr:nth-child(even) td { background: #f8fafc; }
+
+    /* Schematic Image Tab */
+    .schem-img-box {
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .schem-img-box img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP HEADER -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-badge">ESP</div>
+        <div>
+          <h1>ESP32 Smart Environment &amp; Cloud Controller</h1>
+          <p>DHT22 + LDR + 20×4 I2C LCD + Dual Relay (Lamp &amp; Fan) + Google Sheets</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="conn-pill" id="connPill">
+          <span class="conn-dot" id="connDot"></span>
+          <span id="connText">Interactive Simulator Active</span>
+        </div>
+        <div class="mode-seg">
+          <button id="btnSimMode" class="active" onclick="switchDataSource('sim')">⚡ Simulator</button>
+          <button id="btnLiveMode" onclick="switchDataSource('firebase')">☁️ Live Firebase</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW TABS -->
+  <nav class="nav-tabs">
+    <button class="tab-btn active" onclick="openTab('dashboard', this)">📊 Cloud Dashboard &amp; 20×4 LCD Twin</button>
+    <button class="tab-btn" onclick="openTab('sheets', this)">📗 Google Sheets Logger <span class="badge-count" id="rowCountBadge">1</span></button>
+    <button class="tab-btn" onclick="openTab('schematic', this)">🔌 Circuit Schematic</button>
+  </nav>
+
+  <main>
+    <!-- OPTIONAL LIVE FIREBASE BAR -->
+    <div class="firebase-bar" id="firebaseBar">
+      <span style="font-size:12.5px;font-weight:700;color:#93c5fd;">Firebase RTDB URL:</span>
+      <input type="text" id="fbUrlInput" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app" />
+      <input type="password" id="fbSecretInput" placeholder="Optional Database Secret" style="max-width:200px;" />
+      <button class="btn" onclick="connectFirebase()">Connect ESP32</button>
+    </div>
+
+    <!-- ================================================================
+         TAB 1: CLOUD DASHBOARD & HARDWARE DIGITAL TWIN
+         ================================================================ -->
+    <section id="tab-dashboard" class="tab-panel active">
+
+      <!-- 4 KPI TELEMETRY CARDS -->
+      <div class="kpi-grid">
+        <div class="card">
+          <div class="kpi-head">
+            <span>TEMPERATURE (DHT22)</span>
+            <span class="pin-tag">GPIO 4 · V0</span>
+          </div>
+          <div class="kpi-val">
+            <span id="kpiTemp">28.5</span><span class="kpi-unit">°C</span>
+          </div>
+          <div class="meter"><div id="barTemp" class="meter-fill" style="width:57%;background:linear-gradient(90deg,#3b82f6,#f43f5e);"></div></div>
+          <div class="kpi-foot">
+            <span>Fan ON ≥ 30.0°C</span>
+            <span>OFF ≤ 28.5°C</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-head">
+            <span>HUMIDITY (DHT22)</span>
+            <span class="pin-tag">GPIO 4 · V1</span>
+          </div>
+          <div class="kpi-val">
+            <span id="kpiHum">65.2</span><span class="kpi-unit">% RH</span>
+          </div>
+          <div class="meter"><div id="barHum" class="meter-fill" style="width:65%;background:linear-gradient(90deg,#06b6d4,#3b82f6);"></div></div>
+          <div class="kpi-foot">
+            <span>Fan ON ≥ 80%</span>
+            <span>OFF ≤ 75%</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-head">
+            <span>AMBIENT LIGHT (LDR)</span>
+            <span class="pin-tag">GPIO 34 ADC1 · V2</span>
+          </div>
+          <div class="kpi-val">
+            <span id="kpiLight">32</span><span class="kpi-unit">%</span>
+            <span id="kpiCondBadge" class="cond-badge" style="background:rgba(245,158,11,0.18);color:#fbbf24;">DARK</span>
+          </div>
+          <div class="meter"><div id="barLight" class="meter-fill" style="width:32%;background:linear-gradient(90deg,#6366f1,#facc15);"></div></div>
+          <div class="kpi-foot">
+            <span id="kpiAdcRaw">ADC1 Raw: 2785 / 4095</span>
+            <span>Lamp ON ≤ 35%</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="kpi-head">
+            <span>CONTROL &amp; SHEETS SYNC</span>
+            <span class="pin-tag">HTTPS · Code.gs</span>
+          </div>
+          <div class="kpi-val" style="font-size:24px;margin:8px 0 12px;">
+            <span id="kpiModeText" style="color:#34d399;">AUTO SENSOR</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;">
+            <span style="font-size:12px;color:var(--muted);" id="lastSheetTime">Sheets: Ready</span>
+            <button class="btn btn-green" onclick="logRowToSheets('Manual (Web)')">+ Log to Sheet</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MIDDLE ROW: CLOUD CONTROLS + 20x4 LCD & RELAY TWIN -->
+      <div class="mid-grid">
+
+        <!-- LEFT: CLOUD RELAY SWITCHES & SENSOR SIMULATOR -->
+        <div class="card">
+          <div class="section-title">
+            <span>☁️ Cloud Control Switches (Blynk / Firebase / Arduino Cloud)</span>
+          </div>
+
+          <div class="switch-list">
+            <div class="switch-row">
+              <div class="switch-info">
+                <h4>Automatic Sensor Mode (<code style="color:#93c5fd;">V3 / autoMode</code>)</h4>
+                <p>LDR controls LED Lamp; DHT22 Temp &amp; Humidity control DC Fan</p>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="swAuto" checked onchange="onToggleAuto(this.checked)" />
+                <span class="slider-tog green"></span>
+              </label>
+            </div>
+
+            <div class="switch-row">
+              <div class="switch-info">
+                <h4>Relay Ch1 — 5V Output LED Lamp (<code style="color:#fde047;">GPIO 26 / V4</code>)</h4>
+                <p>Flipping manually switches controller to Manual Override</p>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="swLamp" onchange="onToggleRelay('lamp', this.checked)" />
+                <span class="slider-tog amber"></span>
+              </label>
+            </div>
+
+            <div class="switch-row">
+              <div class="switch-info">
+                <h4>Relay Ch2 — 5V DC Fan Unit (<code style="color:#38bdf8;">GPIO 27 / V5</code>)</h4>
+                <p>Flipping manually switches controller to Manual Override</p>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="swFan" onchange="onToggleRelay('fan', this.checked)" />
+                <span class="slider-tog"></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- INTERACTIVE SENSOR ENVIRONMENT SLIDERS -->
+          <div class="sim-box" id="simControlsBox">
+            <div class="section-title" style="margin-bottom:10px;">
+              <span>🎛️ Test Sensor Inputs (Drag to test Auto Relays &amp; LCD)</span>
+            </div>
+
+            <div class="sim-row">
+              <label><span>DHT22 Temperature</span><span id="lblSimTemp">28.5 °C</span></label>
+              <input type="range" id="rngTemp" min="18" max="42" step="0.1" value="28.5" oninput="onSimSlider()" />
+            </div>
+
+            <div class="sim-row">
+              <label><span>DHT22 Humidity</span><span id="lblSimHum">65.2 %</span></label>
+              <input type="range" id="rngHum" min="25" max="98" step="0.2" value="65.2" oninput="onSimSlider()" />
+            </div>
+
+            <div class="sim-row">
+              <label><span>LDR Ambient Light Level</span><span id="lblSimLight">32 %</span></label>
+              <input type="range" id="rngLight" min="0" max="100" step="1" value="32" oninput="onSimSlider()" />
+            </div>
+
+            <div class="preset-bar">
+              <button class="preset-btn" onclick="applyPreset(26.5, 62.0, 18)">🌙 Dark Night (Lamp ON)</button>
+              <button class="preset-btn" onclick="applyPreset(33.4, 58.0, 82)">☀️ Hot Day 33.4°C (Fan ON)</button>
+              <button class="preset-btn" onclick="applyPreset(31.8, 84.0, 22)">⛈️ Stormy &amp; Warm (Both ON)</button>
+              <button class="preset-btn" onclick="applyPreset(27.0, 55.0, 68)">🌤️ Comfortable (Both OFF)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: PHYSICAL 20x4 I2C LCD + DUAL RELAY DIGITAL TWIN -->
+        <div class="card">
+          <div class="section-title">
+            <span>📟 Physical Hardware Preview (20×4 I2C LCD + Dual Relays)</span>
+            <span class="pin-tag">I2C 0x27 · SDA 21 / SCL 22</span>
+          </div>
+
+          <!-- 20x4 Character LCD -->
+          <div class="lcd-pcb">
+            <div class="lcd-pcb-top">
+              <span>HD44780 2004A I2C LCD MODULE</span>
+              <span>VCC:5V | SDA:21 | SCL:22</span>
+            </div>
+            <div class="lcd-bezel">
+              <div class="lcd-glass" id="lcdGrid"></div>
+            </div>
+          </div>
+
+          <!-- Simulated Relay Loads -->
+          <div class="hw-loads">
+            <div class="load-card" id="cardLamp">
+              <div class="load-visual">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18h6"/><path d="M10 22h4"/>
+                  <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/>
+                </svg>
+              </div>
+              <div>
+                <div style="font-size:13.5px;font-weight:700;">5V Output LED Lamp</div>
+                <div style="font-size:11.5px;color:var(--muted);margin:3px 0;">
+                  <span class="relay-led" id="ledIn1"></span>Relay Ch1 (<code>NO1</code>)
+                </div>
+                <div id="txtLampState" style="font-size:12px;font-weight:700;color:#fde047;">RELAY ON (DARK)</div>
+              </div>
+            </div>
+
+            <div class="load-card" id="cardFan">
+              <div class="load-visual">
+                <svg id="svgFan" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 12c0-3 2.5-5.5 5.5-5.5S23 9 23 12H12z"/>
+                  <path d="M12 12c3 0 5.5 2.5 5.5 5.5S15 23 12 23V12z"/>
+                  <path d="M12 12c0 3-2.5 5.5-5.5 5.5S1 15 1 12h11z"/>
+                  <path d="M12 12c-3 0-5.5-2.5-5.5-5.5S9 1 12 1v11z"/>
+                  <circle cx="12" cy="12" r="2" fill="#38bdf8"/>
+                </svg>
+              </div>
+              <div>
+                <div style="font-size:13.5px;font-weight:700;">5V DC Fan Unit</div>
+                <div style="font-size:11.5px;color:var(--muted);margin:3px 0;">
+                  <span class="relay-led" id="ledIn2"></span>Relay Ch2 (<code>NO2</code>)
+                </div>
+                <div id="txtFanState" style="font-size:12px;font-weight:700;color:var(--muted);">RELAY OFF</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIVE TELEMETRY CHART -->
+      <div class="card">
+        <div class="section-title">
+          <span>📈 Live Cloud Telemetry Stream (ThingSpeak / Blynk / Firebase History)</span>
+          <div class="chart-legend">
+            <span><i class="leg-dot" style="background:#f43f5e;"></i>Temp (°C)</span>
+            <span><i class="leg-dot" style="background:#38bdf8;"></i>Humidity (%)</span>
+            <span><i class="leg-dot" style="background:#facc15;"></i>Light (%)</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="telemetryChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         TAB 2: GOOGLE SHEETS LOGGING PREVIEW
+         ================================================================ -->
+    <section id="tab-sheets" class="tab-panel">
+      <div class="card">
+        <div class="sheets-toolbar">
+          <div>
+            <h3 style="font-size:16px;font-weight:700;">Google Sheets — <code>SensorLogs</code> Live Preview</h3>
+            <p style="font-size:12.5px;color:var(--muted);">Exact 11-column format written by <code>google_apps_script/Code.gs</code> when ESP32 calls <code>logToGoogleSheets()</code></p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <label style="font-size:12px;color:#cbd5e1;display:flex;align-items:center;gap:6px;margin-right:6px;">
+              <input type="checkbox" id="chkAutoLog" checked /> Auto-log every 10s
+            </label>
+            <button class="btn btn-green" onclick="logRowToSheets('ESP32 Timer')">+ Append Current Reading</button>
+            <button class="btn btn-outline" onclick="exportCsv()">⬇ Download .CSV</button>
+          </div>
+        </div>
+
+        <div class="sheets-frame">
+          <div class="sheets-titlebar">
+            <span>📊 ESP32_Smart_Environment_Logs &rsaquo; <strong>SensorLogs</strong></span>
+            <span style="font-size:12px;color:#64748b;" id="sheetSummaryLabel">1 row logged</span>
+          </div>
+          <div class="sheets-scroll">
+            <table class="gsheet" id="sheetsTable">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Temperature (°C)</th>
+                  <th>Humidity (%)</th>
+                  <th>Light (%)</th>
+                  <th>LDR Raw (0-4095)</th>
+                  <th>Light Condition</th>
+                  <th>LED Lamp Relay</th>
+                  <th>DC Fan Relay</th>
+                  <th>Control Mode</th>
+                </tr>
+              </thead>
+              <tbody id="sheetsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         TAB 3: CIRCUIT SCHEMATIC & PINOUT
+         ================================================================ -->
+    <section id="tab-schematic" class="tab-panel">
+      <div class="card">
+        <div class="section-title">
+          <span>🔌 Full Hardware Wiring Schematic (Matches <code>config.h</code>)</span>
+          <a href="circuit_schematic.png" target="_blank" class="btn btn-outline" style="text-decoration:none;">Open Full-Res PNG ↗</a>
+        </div>
+        <div class="schem-img-box">
+          <img src="circuit_schematic.png" alt="ESP32 Smart Environment Circuit Schematic" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ========================================================================
+    // EXACT THRESHOLDS & HYSTERESIS FROM ESP32_SmartEnv_Cloud/config.h
+    // ========================================================================
+    const CFG = {
+      LIGHT_ON:  35,
+      LIGHT_OFF: 45,
+      TEMP_ON:   30.0,
+      TEMP_OFF:  28.5,
+      HUM_ON:    80.0,
+      HUM_OFF:   75.0
+    };
+
+    const state = {
+      source: 'sim', // 'sim' | 'firebase'
+      temp: 28.5,
+      hum: 65.2,
+      light: 32,
+      ldrRaw: 2785,
+      autoMode: true,
+      lampOn: true,
+      fanOn: false,
+      banner: '',
+      bannerUntil: 0,
+      fbUrl: '',
+      fbSecret: '',
+      fbTimer: null
+    };
+
+    const historyData = [];
+    const sheetRows   = [];
+
+    // Initialize 20x4 LCD Character Grid
+    const lcdGrid = document.getElementById('lcdGrid');
+    const lcdCells = [];
+    for (let r = 0; r < 4; r++) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'lcd-row';
+      const rowCells = [];
+      for (let c = 0; c < 20; c++) {
+        const cell = document.createElement('span');
+        cell.className = 'lcd-cell';
+        cell.textContent = ' ';
+        rowEl.appendChild(cell);
+        rowCells.push(cell);
+      }
+      lcdGrid.appendChild(rowEl);
+      lcdCells.push(rowCells);
+    }
+
+    function setBanner(msg, ms = 2400) {
+      state.banner = msg;
+      state.bannerUntil = Date.now() + ms;
+      renderAll();
+    }
+
+    function getLightCondition() {
+      if (state.light <= CFG.LIGHT_ON) return 'DARK';
+      if (state.light >= 70)           return 'BRIGHT';
+      return 'NORMAL';
+    }
+
+    // Exact Auto Hysteresis Logic matching evaluateAutoControl() in .ino
+    function evaluateAutoControl() {
+      if (!state.autoMode) return;
+
+      if (state.light <= CFG.LIGHT_ON) {
+        state.lampOn = true;
+      } else if (state.light >= CFG.LIGHT_OFF) {
+        state.lampOn = false;
+      }
+
+      if (state.temp >= CFG.TEMP_ON || state.hum >= CFG.HUM_ON) {
+        state.fanOn = true;
+      } else if (state.temp <= CFG.TEMP_OFF && state.hum <= CFG.HUM_OFF) {
+        state.fanOn = false;
+      }
+    }
+
+    function writeLcdLine(row, text) {
+      const padded = (text + '                    ').slice(0, 20);
+      for (let c = 0; c < 20; c++) {
+        lcdCells[row][c].textContent = padded[c];
+      }
+    }
+
+    function renderAll() {
+      state.ldrRaw = Math.round(((100 - state.light) / 100) * 4095);
+      const cond = getLightCondition();
+
+      // KPI Cards
+      document.getElementById('kpiTemp').textContent = state.temp.toFixed(1);
+      document.getElementById('kpiHum').textContent  = state.hum.toFixed(1);
+      document.getElementById('kpiLight').textContent = state.light;
+      document.getElementById('kpiAdcRaw').textContent = `ADC1 Raw: ${state.ldrRaw} / 4095`;
+
+      document.getElementById('barTemp').style.width  = `${Math.min(100, Math.max(0, ((state.temp - 10) / 35) * 100))}%`;
+      document.getElementById('barHum').style.width   = `${Math.min(100, Math.max(0, state.hum))}%`;
+      document.getElementById('barLight').style.width = `${state.light}%`;
+
+      const badge = document.getElementById('kpiCondBadge');
+      badge.textContent = cond;
+      if (cond === 'DARK') {
+        badge.style.background = 'rgba(245,158,11,0.18)';
+        badge.style.color = '#fbbf24';
+      } else if (cond === 'BRIGHT') {
+        badge.style.background = 'rgba(16,185,129,0.18)';
+        badge.style.color = '#34d399';
+      } else {
+        badge.style.background = 'rgba(59,130,246,0.18)';
+        badge.style.color = '#93c5fd';
+      }
+
+      const modeEl = document.getElementById('kpiModeText');
+      modeEl.textContent = state.autoMode ? 'AUTO SENSOR' : 'MANUAL OVERRIDE';
+      modeEl.style.color = state.autoMode ? '#34d399' : '#fbbf24';
+
+      // Switches
+      document.getElementById('swAuto').checked = state.autoMode;
+      document.getElementById('swLamp').checked = state.lampOn;
+      document.getElementById('swFan').checked  = state.fanOn;
+
+      // 20x4 LCD Rows (Matches updateLcdDisplay() in ESP32_SmartEnv_Cloud.ino)
+      const r0 = `T:${state.temp.toFixed(1).padStart(4, ' ')}°C  H:${state.hum.toFixed(1).padStart(4, ' ')}%`;
+      const r1 = `Light:${String(state.light).padStart(3, ' ')}% (${cond})`;
+      const r2 = `Lamp:${(state.lampOn ? 'ON' : 'OFF').padEnd(3, ' ')}  Fan:${(state.fanOn ? 'ON' : 'OFF').padEnd(3, ' ')}`;
+      const rightStatus = (Date.now() < state.bannerUntil)
+        ? state.banner
+        : (state.source === 'firebase' ? 'FirebaseOK' : 'Cloud:OK');
+      const r3 = `Mode:${(state.autoMode ? 'AUTO' : 'MAN').padEnd(4, ' ')} ${rightStatus}`;
+
+      writeLcdLine(0, r0);
+      writeLcdLine(1, r1);
+      writeLcdLine(2, r2);
+      writeLcdLine(3, r3);
+
+      // Hardware Relay Visuals
+      const cardLamp = document.getElementById('cardLamp');
+      const cardFan  = document.getElementById('cardFan');
+      cardLamp.classList.toggle('lamp-active', state.lampOn);
+      cardFan.classList.toggle('fan-active', state.fanOn);
+      document.getElementById('ledIn1').classList.toggle('on', state.lampOn);
+      document.getElementById('ledIn2').classList.toggle('on', state.fanOn);
+      document.getElementById('svgFan').classList.toggle('fan-spin', state.fanOn);
+
+      const txtLamp = document.getElementById('txtLampState');
+      txtLamp.textContent = state.lampOn ? 'RELAY ON (5V ACTIVE)' : 'RELAY OFF';
+      txtLamp.style.color = state.lampOn ? '#fde047' : 'var(--muted)';
+
+      const txtFan = document.getElementById('txtFanState');
+      txtFan.textContent = state.fanOn ? 'RELAY ON (COOLING)' : 'RELAY OFF';
+      txtFan.style.color = state.fanOn ? '#38bdf8' : 'var(--muted)';
+    }
+
+    // Slider & Switch Handlers
+    function onSimSlider() {
+      if (state.source !== 'sim') return;
+      state.temp  = parseFloat(document.getElementById('rngTemp').value);
+      state.hum   = parseFloat(document.getElementById('rngHum').value);
+      state.light = parseInt(document.getElementById('rngLight').value, 10);
+
+      document.getElementById('lblSimTemp').textContent  = `${state.temp.toFixed(1)} °C`;
+      document.getElementById('lblSimHum').textContent   = `${state.hum.toFixed(1)} %`;
+      document.getElementById('lblSimLight').textContent = `${state.light} %`;
+
+      evaluateAutoControl();
+      renderAll();
+    }
+
+    function applyPreset(t, h, l) {
+      if (state.source !== 'sim') switchDataSource('sim');
+      document.getElementById('rngTemp').value  = t;
+      document.getElementById('rngHum').value   = h;
+      document.getElementById('rngLight').value = l;
+      state.autoMode = true;
+      onSimSlider();
+      setBanner('PresetLoad');
+    }
+
+    function onToggleAuto(enabled) {
+      state.autoMode = enabled;
+      if (enabled) evaluateAutoControl();
+      setBanner(enabled ? 'Mode->AUTO' : 'Mode->MAN');
+      pushFirebaseControlIfActive();
+    }
+
+    function onToggleRelay(which, turnOn) {
+      state.autoMode = false; // Manual override just like setManualRelay() in .ino
+      if (which === 'lamp') {
+        state.lampOn = turnOn;
+        setBanner(turnOn ? 'Lamp->ON' : 'Lamp->OFF');
+      } else {
+        state.fanOn = turnOn;
+        setBanner(turnOn ? 'Fan->ON' : 'Fan->OFF');
+      }
+      pushFirebaseControlIfActive();
+    }
+
+    // ========================================================================
+    // GOOGLE SHEETS PREVIEW LOGGER
+    // ========================================================================
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function logRowToSheets(triggerSource = 'Auto') {
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      const timeStr = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+
+      const row = {
+        ts: now.toISOString(),
+        date: dateStr,
+        time: timeStr,
+        temp: state.temp.toFixed(1),
+        hum: state.hum.toFixed(1),
+        light: state.light,
+        ldrRaw: state.ldrRaw,
+        cond: getLightCondition(),
+        lamp: state.lampOn ? 'ON' : 'OFF',
+        fan: state.fanOn ? 'ON' : 'OFF',
+        mode: state.autoMode ? 'AUTO' : 'MANUAL'
+      };
+      sheetRows.unshift(row);
+
+      const tbody = document.getElementById('sheetsBody');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${row.ts}</td>
+        <td>${row.date}</td>
+        <td>${row.time}</td>
+        <td>${row.temp}</td>
+        <td>${row.hum}</td>
+        <td>${row.light}</td>
+        <td>${row.ldrRaw}</td>
+        <td><strong>${row.cond}</strong></td>
+        <td style="color:${row.lamp === 'ON' ? '#b45309' : '#64748b'};font-weight:700;">${row.lamp}</td>
+        <td style="color:${row.fan === 'ON' ? '#0369a1' : '#64748b'};font-weight:700;">${row.fan}</td>
+        <td>${row.mode}</td>
+      `;
+      tbody.prepend(tr);
+
+      document.getElementById('rowCountBadge').textContent = sheetRows.length;
+      document.getElementById('sheetSummaryLabel').textContent = `${sheetRows.length} row${sheetRows.length === 1 ? '' : 's'} logged`;
+      document.getElementById('lastSheetTime').textContent = `Logged @ ${timeStr}`;
+      if (triggerSource !== 'Init') setBanner('GS:Logged!', 2500);
+    }
+
+    function exportCsv() {
+      const headers = ['Timestamp','Date','Time','Temperature (C)','Humidity (%)','Light (%)','LDR Raw (0-4095)','Light Condition','LED Lamp Relay','DC Fan Relay','Control Mode'];
+      const lines = [headers.join(',')];
+      [...sheetRows].reverse().forEach(r => {
+        lines.push([r.ts, r.date, r.time, r.temp, r.hum, r.light, r.ldrRaw, r.cond, r.lamp, r.fan, r.mode].join(','));
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ESP32_SensorLogs.csv';
+      a.click();
+    }
+
+    // ========================================================================
+    // LIVE CANVAS TELEMETRY CHART
+    // ========================================================================
+    const canvas = document.getElementById('telemetryChart');
+    const ctx = canvas.getContext('2d');
+
+    function pushHistorySample() {
+      const now = new Date();
+      const label = `${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+      historyData.push({ label, temp: state.temp, hum: state.hum, light: state.light });
+      if (historyData.length > 30) historyData.shift();
+      drawChart();
+    }
+
+    function drawChart() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0) return;
+      canvas.width  = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const W = rect.width;
+      const H = rect.height;
+      const padL = 38, padR = 14, padT = 12, padB = 26;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Grid lines (0 to 100 scale)
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.fillStyle   = '#94a3b8';
+      ctx.font        = '11px Consolas, monospace';
+      ctx.lineWidth   = 1;
+      for (let v = 0; v <= 100; v += 25) {
+        const y = padT + plotH - (v / 100) * plotH;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(W - padR, y);
+        ctx.stroke();
+        ctx.fillText(String(v), 8, y + 4);
+      }
+
+      if (historyData.length < 2) return;
+
+      function drawSeries(key, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.3;
+        ctx.beginPath();
+        historyData.forEach((pt, idx) => {
+          const x = padL + (idx / (historyData.length - 1)) * plotW;
+          const y = padT + plotH - (Math.min(100, Math.max(0, pt[key])) / 100) * plotH;
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      drawSeries('hum',   '#38bdf8');
+      drawSeries('light', '#facc15');
+      drawSeries('temp',  '#f43f5e');
+
+      // X-axis timestamps
+      ctx.fillStyle = '#64748b';
+      const step = Math.max(1, Math.floor(historyData.length / 6));
+      for (let i = 0; i < historyData.length; i += step) {
+        const x = padL + (i / (historyData.length - 1)) * plotW;
+        ctx.fillText(historyData[i].label, x - 14, H - 6);
+      }
+    }
+    window.addEventListener('resize', drawChart);
+
+    // ========================================================================
+    // OPTIONAL REAL FIREBASE RTDB CONNECTION TO PHYSICAL ESP32
+    // ========================================================================
+    function switchDataSource(mode) {
+      state.source = mode;
+      document.getElementById('btnSimMode').classList.toggle('active', mode === 'sim');
+      document.getElementById('btnLiveMode').classList.toggle('active', mode === 'firebase');
+      document.getElementById('firebaseBar').classList.toggle('visible', mode === 'firebase');
+      document.getElementById('simControlsBox').style.opacity = mode === 'sim' ? '1' : '0.42';
+
+      if (mode === 'sim') {
+        if (state.fbTimer) clearInterval(state.fbTimer);
+        document.getElementById('connText').textContent = 'Interactive Simulator Active';
+      } else {
+        document.getElementById('connText').textContent = state.fbUrl ? 'Connected to Firebase RTDB' : 'Enter Firebase URL below';
+      }
+      renderAll();
+    }
+
+    function buildFbEndpoint(path) {
+      const base = state.fbUrl.replace(/\/+$/, '');
+      const auth = state.fbSecret ? `?auth=${encodeURIComponent(state.fbSecret)}` : '';
+      return `${base}${path}${auth}`;
+    }
+
+    async function pollFirebaseTelemetry() {
+      if (state.source !== 'firebase' || !state.fbUrl) return;
+      try {
+        const res = await fetch(buildFbEndpoint('/smart_env/telemetry.json'));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+        if (d) {
+          state.temp     = Number(d.temperatureC ?? state.temp);
+          state.hum      = Number(d.humidityPct ?? state.hum);
+          state.light    = Number(d.lightPct ?? state.light);
+          state.lampOn   = Boolean(d.lampOn);
+          state.fanOn    = Boolean(d.fanOn);
+          state.autoMode = Boolean(d.autoMode);
+          document.getElementById('connText').textContent = `ESP32 Live (RSSI ${d.wifiRssi ?? '--'} dBm)`;
+          renderAll();
+        }
+      } catch (err) {
+        document.getElementById('connText').textContent = 'Firebase Poll Error (Check URL/CORS)';
+      }
+    }
+
+    async function pushFirebaseControlIfActive() {
+      if (state.source !== 'firebase' || !state.fbUrl) return;
+      try {
+        await fetch(buildFbEndpoint('/smart_env/control.json'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            autoMode: state.autoMode,
+            lamp: state.lampOn,
+            fan: state.fanOn
+          })
+        });
+      } catch (_) {}
+    }
+
+    function connectFirebase() {
+      state.fbUrl    = document.getElementById('fbUrlInput').value.trim();
+      state.fbSecret = document.getElementById('fbSecretInput').value.trim();
+      if (!state.fbUrl) return;
+      if (state.fbTimer) clearInterval(state.fbTimer);
+      pollFirebaseTelemetry();
+      state.fbTimer = setInterval(pollFirebaseTelemetry, 2500);
+    }
+
+    // Tab Navigation
+    function openTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'dashboard') setTimeout(drawChart, 30);
+    }
+
+    // Boot Initial State
+    evaluateAutoControl();
+    renderAll();
+    logRowToSheets('Init');
+    for (let i = 0; i < 8; i++) pushHistorySample();
+
+    setInterval(() => {
+      pushHistorySample();
+      renderAll();
+    }, 2000);
+
+    setInterval(() => {
+      if (document.getElementById('chkAutoLog').checked) {
+        logRowToSheets('Auto');
+      }
+    }, 10000);
+  </script>
+</body>
+</html>
