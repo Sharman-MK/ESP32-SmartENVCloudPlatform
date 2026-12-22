@@ -1,2261 +1,661 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP32 Smart Environment Dashboard — Live IP &amp; GitHub Cloud</title>
+  <title>ESP32 Live Monitor — Analysis, Telegram Bot &amp; Relay Control</title>
   <style>
     :root {
       --bg: #0b1120;
-      --bg-elev: #1e293b;
       --bg-card: #131c31;
+      --bg-elev: #1e293b;
       --border: #283655;
       --text: #f1f5f9;
       --muted: #94a3b8;
       --primary: #3b82f6;
-      --primary-hover: #2563eb;
       --green: #10b981;
       --amber: #f59e0b;
       --rose: #f43f5e;
       --cyan: #06b6d4;
       --radius: 14px;
     }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at 85% 0%, #172554 0%, var(--bg) 52%);
+      background: radial-gradient(circle at 85% 0%, #172554 0%, var(--bg) 55%);
       color: var(--text);
       min-height: 100vh;
       line-height: 1.45;
     }
-
-    /* Header */
     header {
-      background: rgba(11, 17, 32, 0.9);
-      backdrop-filter: blur(12px);
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 40;
+      position: sticky; top: 0; z-index: 30;
     }
-
     .header-inner {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 13px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
+      max-width: 1320px; margin: 0 auto; padding: 13px 20px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
     }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .brand-badge {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .badge-logo {
+      width: 40px; height: 40px; border-radius: 10px;
       background: linear-gradient(135deg, #2563eb, #06b6d4);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 13.5px;
-      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+      display: grid; place-items: center; font-weight: 800; font-size: 13.5px;
     }
-
-    .brand h1 {
-      font-size: 17.5px;
-      font-weight: 700;
+    .brand h1 { font-size: 17.5px; font-weight: 700; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .header-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399;
     }
-
-    .brand p {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .header-right {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 13px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: rgba(16, 185, 129, 0.14);
-      border: 1px solid rgba(16, 185, 129, 0.4);
-      color: #34d399;
-    }
-
-    .status-pill.warn {
-      background: rgba(245, 158, 11, 0.15);
-      border-color: rgba(245, 158, 11, 0.45);
-      color: #fbbf24;
-    }
-
-    .status-pill.err {
-      background: rgba(244, 63, 94, 0.15);
-      border-color: rgba(244, 63, 94, 0.45);
-      color: #fda4af;
-    }
-
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: currentColor;
-      box-shadow: 0 0 8px currentColor;
-      animation: pulse 2s infinite;
-    }
-
-    @keyframes pulse {
-
-      0%,
-      100% {
-        opacity: 1;
-      }
-
-      50% {
-        opacity: 0.4;
-      }
-    }
+    .pill.warn { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.45); color: #fbbf24; }
+    .pill.err  { background: rgba(244, 63, 94, 0.15); border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
     .mode-seg {
-      display: inline-flex;
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 3px;
+      display: inline-flex; background: var(--bg-elev); border: 1px solid var(--border);
+      border-radius: 10px; padding: 3px;
     }
-
     .mode-seg button {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 6px 11px;
-      border-radius: 7px;
-      cursor: pointer;
-      transition: 0.18s;
+      background: transparent; border: none; color: var(--muted);
+      font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 7px; cursor: pointer;
     }
+    .mode-seg button.active { background: var(--primary); color: #fff; }
 
-    .mode-seg button.active {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    /* Tabs */
-    .nav-tabs {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 12px 20px 0;
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-    }
-
-    .tab-btn {
-      background: rgba(30, 41, 59, 0.65);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 8px 15px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      white-space: nowrap;
-      transition: 0.18s;
-    }
-
-    .tab-btn:hover {
-      color: var(--text);
-      border-color: #475569;
-    }
-
-    .tab-btn.active {
-      background: rgba(59, 130, 246, 0.18);
-      border-color: var(--primary);
-      color: #93c5fd;
-    }
-
-    .badge {
-      background: #1d4ed8;
-      color: #fff;
-      font-size: 11px;
-      padding: 1px 7px;
-      border-radius: 999px;
-    }
-
-    main {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 16px 20px 48px;
-    }
-
-    .tab-panel {
-      display: none;
-    }
-
-    .tab-panel.active {
-      display: block;
-    }
-
-    /* Connection Hub Banner */
-    .conn-hub {
-      background: rgba(19, 28, 49, 0.92);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 16px;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
-
-    @media (max-width: 920px) {
-      .conn-hub {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .conn-box {
-      background: rgba(11, 17, 32, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 13px;
-    }
-
-    .conn-box-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      font-weight: 700;
-      margin-bottom: 7px;
-      color: #cbd5e1;
-    }
-
-    .input-row {
-      display: flex;
-      gap: 7px;
-      flex-wrap: wrap;
-    }
-
-    .input-row input {
-      flex: 1;
-      min-width: 170px;
-      background: #0b1120;
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 7px 11px;
-      border-radius: 8px;
-      font-size: 12.5px;
-      font-family: Consolas, monospace;
-    }
-
-    .input-row input:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
-
-    .helper-note {
-      font-size: 11.5px;
-      color: var(--muted);
-      margin-top: 6px;
-    }
-
-    .mixed-warn {
-      display: none;
-      margin-top: 8px;
-      padding: 8px 11px;
-      border-radius: 8px;
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      color: #fde68a;
-      font-size: 11.5px;
-    }
-
-    /* Buttons */
-    .btn {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      padding: 7px 13px;
-      border-radius: 8px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s;
-      white-space: nowrap;
-    }
-
-    .btn:hover {
-      background: var(--primary-hover);
-    }
-
-    .btn-green {
-      background: #059669;
-    }
-
-    .btn-green:hover {
-      background: #047857;
-    }
-
-    .btn-amber {
-      background: #d97706;
-    }
-
-    .btn-amber:hover {
-      background: #b45309;
-    }
-
-    .btn-rose {
-      background: #e11d48;
-    }
-
-    .btn-rose:hover {
-      background: #be123c;
-    }
-
-    .btn-outline {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    .btn-outline:hover {
-      background: #334155;
-    }
-
-    /* Cards & Grids */
+    main { max-width: 1320px; margin: 0 auto; padding: 18px 20px 48px; }
     .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 17px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 17px;
       box-shadow: 0 10px 26px rgba(2, 6, 23, 0.35);
+    }
+    .conn-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 16px;
+    }
+    .conn-inputs { display: flex; flex: 1; min-width: 260px; gap: 8px; flex-wrap: wrap; }
+    .conn-inputs input {
+      flex: 1; min-width: 190px; background: #0b1120; border: 1px solid var(--border);
+      color: var(--text); padding: 8px 12px; border-radius: 8px; font-family: Consolas, monospace; font-size: 13px;
+    }
+    .btn {
+      background: var(--primary); color: #fff; border: none; padding: 8px 14px;
+      border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn-green { background: #059669; }
+    .btn-amber { background: #d97706; }
+    .btn-outline { background: var(--bg-elev); border: 1px solid var(--border); color: var(--text); }
+    .btn-relay {
+      min-width: 138px; padding: 10px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 700; border: 1.5px solid var(--border);
+      background: #1e293b; color: #cbd5e1; cursor: pointer; transition: 0.18s;
+    }
+    .btn-relay.is-on-r1 {
+      background: linear-gradient(135deg, #d97706, #f59e0b);
+      border-color: #fde047; color: #0b1120; box-shadow: 0 0 16px rgba(245, 158, 11, 0.35);
+    }
+    .btn-relay.is-on-r2 {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      border-color: #7dd3fc; color: #0b1120; box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
     }
 
     .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 15px;
-      margin-bottom: 16px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 15px; margin-bottom: 16px;
     }
-
-    .kpi-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: var(--muted);
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-
+    .kpi-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 700; }
     .pin-tag {
-      font-family: Consolas, monospace;
-      font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 6px;
-      background: rgba(148, 163, 184, 0.13);
-      color: #cbd5e1;
+      font-family: Consolas, monospace; font-size: 11px; padding: 2px 7px; border-radius: 6px;
+      background: rgba(148, 163, 184, 0.14); color: #cbd5e1;
     }
+    .kpi-val { font-size: 30px; font-weight: 800; margin: 6px 0 8px; display: flex; align-items: baseline; gap: 8px; }
+    .kpi-unit { font-size: 14px; color: var(--muted); font-weight: 600; }
+    .meter { height: 7px; background: #0b1120; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.25s; }
+    .kpi-foot { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
 
-    .kpi-val {
-      font-size: 30px;
-      font-weight: 800;
-      letter-spacing: -0.5px;
-      margin: 4px 0 9px;
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-
-    .kpi-unit {
-      font-size: 14.5px;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    .meter {
-      height: 7px;
-      background: #0b1120;
-      border-radius: 999px;
-      overflow: hidden;
-      margin-bottom: 8px;
-    }
-
-    .meter-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 0.25s ease;
-    }
-
-    .kpi-foot {
-      font-size: 11.5px;
-      color: var(--muted);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .pill-tag {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 6px;
-    }
-
-    /* Main Control + Hardware Twin Grid */
-    .mid-grid {
-      display: grid;
-      grid-template-columns: 1.05fr 1.2fr;
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-
-    @media (max-width: 980px) {
-      .mid-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
+    .mid-grid { display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 960px) { .mid-grid { grid-template-columns: 1fr; } }
     .section-title {
-      font-size: 14px;
-      font-weight: 700;
-      margin-bottom: 13px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      font-size: 14px; font-weight: 700; margin-bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
     }
 
-    /* Relay Control Cards */
-    .relay-ctrl-card {
-      background: rgba(11, 17, 32, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 13px 14px;
-      margin-bottom: 11px;
-      transition: border-color 0.2s;
+    .relay-box {
+      background: rgba(11, 17, 32, 0.65); border: 1px solid var(--border);
+      border-radius: 11px; padding: 13px; margin-bottom: 11px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     }
+    .relay-box.on-r1 { border-color: #f59e0b; }
+    .relay-box.on-r2 { border-color: #38bdf8; }
 
-    .relay-ctrl-card.active-r1 {
-      border-color: #f59e0b;
+    .analysis-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;
     }
-
-    .relay-ctrl-card.active-r2 {
-      border-color: #38bdf8;
+    .stat-mini {
+      background: rgba(11, 17, 32, 0.65); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px;
     }
+    .stat-mini .lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .stat-mini .val { font-size: 17px; font-weight: 800; margin-top: 2px; font-family: Consolas, monospace; }
 
-    .relay-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 9px;
-      flex-wrap: wrap;
-    }
-
-    .relay-top h4 {
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .relay-top p {
-      font-size: 11.5px;
-      color: var(--muted);
-    }
-
-    .relay-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
-
-    .thresh-bar {
-      display: grid;
-      grid-template-columns: 1fr 1fr auto;
-      gap: 9px;
-      align-items: end;
-      background: rgba(11, 17, 32, 0.5);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 12px;
-      margin-top: 10px;
-    }
-
-    @media (max-width: 560px) {
-      .thresh-bar {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .thresh-bar label {
-      display: block;
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 4px;
-      font-weight: 600;
-    }
-
-    .thresh-bar input {
-      width: 100%;
-      background: #0b1120;
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 6px 9px;
-      border-radius: 7px;
-      font-family: Consolas, monospace;
-      font-size: 13px;
-    }
-
-    /* Simulator Panel */
-    .sim-panel {
-      margin-top: 14px;
-      padding-top: 13px;
-      border-top: 1px solid var(--border);
-    }
-
-    .sim-row {
-      margin-bottom: 9px;
-    }
-
-    .sim-row label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-bottom: 3px;
-      font-weight: 600;
-    }
-
-    .sim-row input[type="range"] {
-      width: 100%;
-      accent-color: var(--primary);
-      cursor: pointer;
-    }
-
-    /* Realistic 0.96" SSD1306 128x64 I2C OLED Module (DisplayKit U8g2) */
+    /* OLED Preview */
     .oled-pcb {
       background: linear-gradient(145deg, #0c2d57 0%, #071c38 100%);
-      border: 2.5px solid #1d4ed8;
-      border-radius: 14px;
-      padding: 12px 16px 15px;
-      box-shadow: inset 0 1px 6px rgba(255, 255, 255, 0.08), 0 10px 24px rgba(0, 0, 0, 0.45);
-      margin-bottom: 13px;
-      position: relative;
+      border: 2px solid #1d4ed8; border-radius: 12px; padding: 11px 14px; margin-bottom: 12px;
     }
-
     .oled-pcb-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: #93c5fd;
-      font-family: Consolas, monospace;
-      margin-bottom: 8px;
+      display: flex; justify-content: space-between; font-size: 11px; color: #93c5fd;
+      font-family: Consolas, monospace; margin-bottom: 7px;
     }
-
-    .oled-pins {
-      display: inline-flex;
-      gap: 8px;
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid #334155;
-      padding: 2px 9px;
-      border-radius: 5px;
-      color: #fde047;
-      font-weight: 700;
-    }
-
     .oled-bezel {
-      background: #030712;
-      border-radius: 8px;
-      padding: 12px;
-      border: 2px solid #1e293b;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.95);
+      background: #030712; border-radius: 8px; padding: 10px; border: 2px solid #1e293b;
+      display: flex; justify-content: center;
     }
-
     canvas#oledCanvas {
-      width: 100%;
-      max-width: 448px;
-      aspect-ratio: 2 / 1;
-      image-rendering: pixelated;
-      background: #020617;
-      border-radius: 3px;
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.16);
-      cursor: pointer;
+      width: 100%; max-width: 384px; aspect-ratio: 2 / 1; image-rendering: pixelated; border-radius: 3px;
     }
 
-    /* Tactile Push Buttons D27 & D12 */
-    .hw-buttons {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 11px;
-      margin-bottom: 13px;
+    .tg-box {
+      background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 11px; padding: 12px 14px; font-size: 12.5px;
+    }
+    .tg-cmds { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .tg-cmd {
+      background: #0b1120; border: 1px solid var(--border); padding: 4px 9px;
+      border-radius: 6px; font-family: Consolas, monospace; font-size: 12px; color: #38bdf8;
     }
 
-    .tactile-card {
-      background: rgba(11, 17, 32, 0.68);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 10px 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+    .chart-wrap { width: 100%; height: 220px; }
+    canvas#telemetryChart { width: 100%; height: 100%; display: block; }
+
+    .tbl-wrap {
+      overflow-x: auto; max-height: 290px; overflow-y: auto;
+      border: 1px solid var(--border); border-radius: 10px; background: #0b1120;
     }
-
-    .push-cap {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #ef4444, #991b1b);
-      border: 3px solid #334155;
-      box-shadow: 0 4px 0 #1e293b, 0 6px 12px rgba(0, 0, 0, 0.45);
-      cursor: pointer;
-      flex-shrink: 0;
-      transition: transform 0.08s, box-shadow 0.08s;
+    table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+    th {
+      background: #1e293b; color: #cbd5e1; text-align: left; padding: 8px 12px;
+      position: sticky; top: 0; border-bottom: 1px solid var(--border);
     }
-
-    .push-cap.blue {
-      background: radial-gradient(circle at 35% 35%, #3b82f6, #1e3a8a);
-    }
-
-    .push-cap:active {
-      transform: translateY(3px);
-      box-shadow: 0 1px 0 #1e293b;
-    }
-
-    /* Relay Load Visuals */
-    .hw-loads {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-
-    @media (max-width: 560px) {
-
-      .hw-loads,
-      .hw-buttons {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .load-card {
-      background: rgba(11, 17, 32, 0.68);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 12px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      transition: 0.25s;
-    }
-
-    .load-card.lamp-active {
-      border-color: #f59e0b;
-      box-shadow: 0 0 20px rgba(245, 158, 11, 0.22);
-    }
-
-    .load-card.fan-active {
-      border-color: #38bdf8;
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.22);
-    }
-
-    .load-visual {
-      width: 52px;
-      height: 52px;
-      border-radius: 50%;
-      background: #0b1120;
-      border: 2px solid #334155;
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      transition: 0.25s;
-    }
-
-    .lamp-active .load-visual {
-      background: radial-gradient(circle, #fef08a 10%, #f59e0b 75%);
-      border-color: #fde047;
-      box-shadow: 0 0 22px rgba(250, 204, 21, 0.75);
-    }
-
-    .fan-active .load-visual {
-      border-color: #38bdf8;
-      background: rgba(14, 165, 233, 0.16);
-    }
-
-    .fan-spin {
-      animation: spin 0.65s linear infinite;
-    }
-
-    @keyframes spin {
-      from {
-        transform: rotate(0deg);
-      }
-
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    .relay-led {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #475569;
-      margin-right: 5px;
-    }
-
-    .relay-led.on {
-      background: #ef4444;
-      box-shadow: 0 0 7px #ef4444;
-    }
-
-    /* Chart */
-    .chart-wrap {
-      width: 100%;
-      height: 225px;
-      position: relative;
-    }
-
-    canvas#telemetryChart {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .chart-legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .leg-dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      margin-right: 5px;
-    }
-
-    /* Collected Data Table */
-    .data-table-wrap {
-      overflow-x: auto;
-      max-height: 430px;
-      overflow-y: auto;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: #0b1120;
-    }
-
-    table.log-tbl {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-      white-space: nowrap;
-    }
-
-    table.log-tbl th {
-      background: #1e293b;
-      color: #cbd5e1;
-      font-weight: 700;
-      text-align: left;
-      padding: 9px 12px;
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 2;
-    }
-
-    table.log-tbl td {
-      padding: 7px 12px;
-      border-bottom: 1px solid rgba(40, 54, 85, 0.55);
-      font-family: Consolas, monospace;
-      color: #e2e8f0;
-    }
-
-    table.log-tbl tr:hover td {
-      background: rgba(59, 130, 246, 0.08);
-    }
-
-    .schem-img-box {
-      background: #f8fafc;
-      border-radius: 12px;
-      padding: 12px;
-      border: 1px solid var(--border);
-      text-align: center;
-    }
-
-    .schem-img-box img {
-      max-width: 100%;
-      height: auto;
-      border-radius: 8px;
-    }
+    td { padding: 7px 12px; border-bottom: 1px solid rgba(40, 54, 85, 0.55); font-family: Consolas, monospace; }
   </style>
 </head>
-
 <body>
 
-  <!-- HEADER -->
   <header>
     <div class="header-inner">
       <div class="brand">
-        <div class="brand-badge">ESP</div>
+        <div class="badge-logo">ESP</div>
         <div>
-          <h1>ESP32 Smart Environment &amp; OLED Cloud Dashboard</h1>
-          <p>LDR (D34) · DHT22 (D32) · SSD1306 OLED (D21/D22) · Buttons (D27/D12) · Relays (D18/D19)</p>
+          <h1>ESP32 Live Sensor &amp; Relay Dashboard</h1>
+          <p>LDR (Pin 36) · DHT22 (Pin 32) · Relays (13 &amp; 12) · Buttons (16 &amp; 17) · OLED (21/22)</p>
         </div>
       </div>
-
       <div class="header-right">
-        <div class="status-pill" id="connPill">
-          <span class="dot"></span>
-          <span id="connText">Simulator Ready — Connect ESP32 IP or Cloud Below</span>
-        </div>
+        <div class="pill" id="connPill"><span class="dot"></span><span id="connText">Simulator Active</span></div>
         <div class="mode-seg">
-          <button id="btnModeIp" onclick="setMode('ip')">🔌 ESP32 IP</button>
-          <button id="btnModeCloud" onclick="setMode('firebase')">🌐 GitHub Cloud</button>
-          <button id="btnModeSim" class="active" onclick="setMode('sim')">⚡ Simulator</button>
+          <button id="btnIpMode" onclick="setMode('ip')">🔌 Live ESP32 IP</button>
+          <button id="btnSimMode" class="active" onclick="setMode('sim')">⚡ Simulator</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- TABS -->
-  <nav class="nav-tabs">
-    <button class="tab-btn active" onclick="openTab('dashboard', this)">🎛️ Live Control &amp; Hardware
-      Dashboard</button>
-    <button class="tab-btn" onclick="openTab('logs', this)">🗄️ Collected Data Log <span class="badge"
-        id="logCountBadge">0</span></button>
-    <button class="tab-btn" onclick="openTab('schematic', this)">🔌 Circuit Schematic &amp; Pinout</button>
-  </nav>
-
   <main>
+    <!-- ESP32 IP CONNECTION & SHEETS DOWNLOAD BAR -->
+    <div class="card conn-bar">
+      <div class="conn-inputs">
+        <input type="text" id="inpEspIp" placeholder="Enter ESP32 IP shown on OLED (e.g. 192.168.1.105)" />
+        <button class="btn" onclick="connectIp()">Connect Live ESP32</button>
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+        <span style="font-size:12px;color:var(--muted);font-weight:600;">Download Sheets CSV:</span>
+        <button class="btn btn-outline" onclick="downloadRange('1h')">1 Hour</button>
+        <button class="btn btn-outline" onclick="downloadRange('1d')">1 Day</button>
+        <button class="btn btn-outline" onclick="downloadRange('1w')">1 Week</button>
+        <button class="btn btn-green" onclick="downloadRange('1m')">1 Month</button>
+      </div>
+    </div>
 
-    <!-- CONNECTION HUB (DIRECT ESP32 IP + PUBLIC GITHUB PAGES CLOUD) -->
-    <div class="conn-hub">
-      <div class="conn-box">
-        <div class="conn-box-head">
-          <span>🔌 Direct ESP32 IP Connection (Same Wi-Fi LAN)</span>
-          <span id="espIpMeta" style="font-family:Consolas,monospace;color:#38bdf8;">Port 80 REST API</span>
+    <!-- 4 KPI CARDS -->
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-head"><span>DHT22 TEMPERATURE</span><span class="pin-tag">Pin 32</span></div>
+        <div class="kpi-val"><span id="kpiTemp">26.2</span><span class="kpi-unit">°C</span></div>
+        <div class="meter"><div id="barTemp" class="meter-fill" style="width:65%;background:linear-gradient(90deg,#3b82f6,#f43f5e);"></div></div>
+        <div class="kpi-foot"><span>Rule: &gt; 25.0°C &rarr; R2 ON</span><span id="kpiTempState">ABOVE 25°C</span></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-head"><span>DHT22 HUMIDITY</span><span class="pin-tag">Pin 32</span></div>
+        <div class="kpi-val"><span id="kpiHum">64</span><span class="kpi-unit">% RH</span></div>
+        <div class="meter"><div id="barHum" class="meter-fill" style="width:64%;background:linear-gradient(90deg,#06b6d4,#3b82f6);"></div></div>
+        <div class="kpi-foot"><span>Live Relative Humidity</span><span id="kpiDhtOk">Sensor: OK</span></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-head"><span>LDR LIGHT SENSOR</span><span class="pin-tag">Pin 36</span></div>
+        <div class="kpi-val"><span id="kpiLdr">2450</span><span class="kpi-unit">/ 4095</span></div>
+        <div class="meter"><div id="barLdr" class="meter-fill" style="width:60%;background:linear-gradient(90deg,#6366f1,#facc15);"></div></div>
+        <div class="kpi-foot"><span>Rule: &gt; 2000 &rarr; R1 ON</span><span id="kpiLdrState">HIGH</span></div>
+      </div>
+
+      <div class="card">
+        <div class="kpi-head"><span>RECORDED SAMPLES</span><span class="pin-tag" id="kpiIpTag">Simulator</span></div>
+        <div class="kpi-val"><span id="kpiCount">0</span><span class="kpi-unit">rows</span></div>
+        <div class="kpi-foot"><span>Auto + Manual Hybrid</span><span id="kpiLastTime">--:--:--</span></div>
+      </div>
+    </div>
+
+    <!-- MIDDLE: RELAY CONTROLS + LIVE OLED & TELEGRAM BOT -->
+    <div class="mid-grid">
+      <div class="card">
+        <div class="section-title">
+          <span>⚡ Relay Controls &amp; Live Data Analysis</span>
+          <span class="pin-tag">Btn1:16 · Btn2:17</span>
         </div>
-        <div class="input-row">
-          <input type="text" id="inpEspIp" placeholder="e.g. 192.168.1.105 (shown on OLED top-right)" />
-          <button class="btn" onclick="connectEspIp()">Connect IP</button>
-          <button class="btn btn-outline" onclick="openDirectEspNode()" title="Open ESP32 built-in HTTP page">Open IP
-            ↗</button>
+
+        <div class="relay-box" id="boxR1">
+          <div>
+            <div style="font-weight:700;font-size:14px;">Relay 1 (Pin 13) — <span id="lblR1">ON</span></div>
+            <div style="font-size:11.5px;color:var(--muted);">Auto: LDR &gt; 2000 ON / &le; 2000 OFF · Physical Button 1 (Pin 16)</div>
+          </div>
+          <button class="btn-relay" id="btnR1" onclick="pressRelayButton(1)">Button R1: ON</button>
         </div>
-        <div class="helper-note">
-          Connects directly to <code>http://&lt;ESP32_IP&gt;/api/status</code> &amp; <code>/api/control</code> for
-          real-time data collection and relay control.
+
+        <div class="relay-box" id="boxR2">
+          <div>
+            <div style="font-weight:700;font-size:14px;">Relay 2 (Pin 12) — <span id="lblR2">ON</span></div>
+            <div style="font-size:11.5px;color:var(--muted);">Auto: Temp &gt; 25°C ON / &le; 25°C OFF · Physical Button 2 (Pin 17)</div>
+          </div>
+          <button class="btn-relay" id="btnR2" onclick="pressRelayButton(2)">Button R2: ON</button>
         </div>
-        <div class="mixed-warn" id="httpsMixedWarn">
-          <strong>HTTPS GitHub Pages Tip:</strong> Browsers block <code>https://</code> pages from calling local
-          <code>http://192.168.x.x</code> IPs by default. To use direct LAN IP on GitHub Pages, click the 🔒/tune icon
-          in your browser address bar &rarr; <strong>Site settings &rarr; Insecure content &rarr; Allow</strong>, OR use
-          <strong>GitHub Cloud (Firebase HTTPS)</strong> on the right so anyone anywhere can view your data!
+
+        <!-- LIVE STATISTICAL ANALYSIS -->
+        <div class="section-title" style="margin-top:14px;margin-bottom:8px;">
+          <span>📊 Live Recorded Analysis</span>
+        </div>
+        <div class="analysis-grid">
+          <div class="stat-mini"><div class="lbl">Temp Min / Max</div><div class="val" id="anTempMinMax">-- / --</div></div>
+          <div class="stat-mini"><div class="lbl">Temp Average</div><div class="val" id="anTempAvg">-- °C</div></div>
+          <div class="stat-mini"><div class="lbl">LDR Average</div><div class="val" id="anLdrAvg">--</div></div>
+          <div class="stat-mini"><div class="lbl">R1 / R2 ON Duty</div><div class="val" id="anDuty">--% / --%</div></div>
+        </div>
+
+        <!-- OFFLINE SIMULATOR SLIDERS -->
+        <div id="simSliders" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+          <div style="font-size:12px;font-weight:700;color:#93c5fd;margin-bottom:8px;">🧪 Simulator Sliders (When ESP32 IP is offline)</div>
+          <label style="display:flex;justify-content:space-between;font-size:12px;"><span>Temperature</span><span id="simTLbl">26.2 °C</span></label>
+          <input type="range" id="rngT" min="15" max="40" step="0.1" value="26.2" style="width:100%;margin-bottom:6px;" oninput="onSimChange()" />
+          <label style="display:flex;justify-content:space-between;font-size:12px;"><span>LDR Raw (0–4095)</span><span id="simLLbl">2450</span></label>
+          <input type="range" id="rngL" min="0" max="4095" step="25" value="2450" style="width:100%;" oninput="onSimChange()" />
         </div>
       </div>
 
-      <div class="conn-box">
-        <div class="conn-box-head">
-          <span>🌐 Public GitHub Pages Cloud Sync (Firebase HTTPS)</span>
-          <span style="color:#34d399;">Works Worldwide on GitHub Pages</span>
+      <div class="card">
+        <div class="section-title">
+          <span>📟 SSD1306 128×64 OLED Live Mirror</span>
+          <span class="pin-tag">SDA:21 · SCL:22</span>
         </div>
-        <div class="input-row">
-          <input type="text" id="inpFbUrl"
-            placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app" />
-          <button class="btn btn-green" onclick="connectFirebaseCloud()">Sync Cloud</button>
-          <button class="btn btn-outline" onclick="copyPublicShareLink()"
-            title="Copy shareable GitHub Pages link with your live stream">🔗 Share Link</button>
+
+        <div class="oled-pcb">
+          <div class="oled-pcb-top">
+            <span>U8G2_SSD1306_128X64 (I2C)</span>
+            <span id="oledIpTop">ESP32 Monitor</span>
+          </div>
+          <div class="oled-bezel">
+            <canvas id="oledCanvas" width="384" height="192"></canvas>
+          </div>
         </div>
-        <div class="helper-note">
-          Tip: Paste your Firebase URL into <code>PUBLIC_DEFAULT_CONFIG.firebaseUrl</code> inside
-          <code>index.html</code> before pushing to GitHub so every visitor sees your live ESP32 data automatically!
+
+        <div class="tg-box">
+          <div style="font-weight:700;color:#38bdf8;margin-bottom:4px;">🤖 Telegram Bot Connected (Works on Any Wi-Fi Worldwide)</div>
+          <p style="color:var(--muted);">
+            Your ESP32 polls Telegram directly over HTTPS and uses <strong>WiFiManager</strong> (<code>ESP32-Monitor</code> setup portal) so anyone with access to the bot can view live graphs &amp; control relays from anywhere:
+          </p>
+          <div class="tg-cmds">
+            <span class="tg-cmd">/live</span>
+            <span class="tg-cmd">/view</span>
+            <span class="tg-cmd">/Relay 1</span>
+            <span class="tg-cmd">/Relay 2</span>
+            <span class="tg-cmd">/download</span>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- ================================================================
-         TAB 1: LIVE DASHBOARD, RELAY CONTROL & COLLECTED DATA PREVIEW
-         ================================================================ -->
-    <section id="tab-dashboard" class="tab-panel active">
-
-      <!-- 4 KPI TELEMETRY CARDS -->
-      <div class="kpi-grid">
-        <div class="card">
-          <div class="kpi-head">
-            <span>LDR LIGHT LEVEL</span>
-            <span class="pin-tag">Pin D34 (ADC1)</span>
-          </div>
-          <div class="kpi-val">
-            <span id="kpiLight">28</span><span class="kpi-unit">%</span>
-            <span id="kpiLightBadge" class="pill-tag" style="background:rgba(245,158,11,0.2);color:#fbbf24;">LOW
-              LIGHT</span>
-          </div>
-          <div class="meter">
-            <div id="barLight" class="meter-fill" style="width:28%;background:linear-gradient(90deg,#6366f1,#facc15);">
-            </div>
-          </div>
-          <div class="kpi-foot">
-            <span id="kpiLdrRaw">Raw ADC: 2948 / 4095</span>
-            <span id="kpiLightRule">Rule: &lt; 40% &rarr; R1 OPEN</span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="kpi-head">
-            <span>DHT22 TEMPERATURE</span>
-            <span class="pin-tag">Pin D32</span>
-          </div>
-          <div class="kpi-val">
-            <span id="kpiTemp">25.4</span><span class="kpi-unit">°C</span>
-            <span id="kpiTempBadge" class="pill-tag" style="background:rgba(244,63,94,0.2);color:#fda4af;">&gt;
-              24.0°C</span>
-          </div>
-          <div class="meter">
-            <div id="barTemp" class="meter-fill" style="width:62%;background:linear-gradient(90deg,#3b82f6,#f43f5e);">
-            </div>
-          </div>
-          <div class="kpi-foot">
-            <span id="kpiTempRule">Rule: &gt; 24.0°C &rarr; R2 OPEN</span>
-            <span>Else CLOSE</span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="kpi-head">
-            <span>DHT22 HUMIDITY</span>
-            <span class="pin-tag">Pin D32</span>
-          </div>
-          <div class="kpi-val">
-            <span id="kpiHum">66.2</span><span class="kpi-unit">% RH</span>
-          </div>
-          <div class="meter">
-            <div id="barHum" class="meter-fill" style="width:66%;background:linear-gradient(90deg,#06b6d4,#3b82f6);">
-            </div>
-          </div>
-          <div class="kpi-foot">
-            <span>Live Relative Humidity</span>
-            <span id="kpiDhtStatus">Sensor: OK</span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="kpi-head">
-            <span>ESP32 NODE &amp; DATASET</span>
-            <span class="pin-tag" id="kpiIpBadge">IP: Simulator</span>
-          </div>
-          <div class="kpi-val" style="font-size:22px;margin:7px 0 11px;">
-            <span id="kpiModeSummary" style="color:#34d399;">AUTO SENSOR MODE</span>
-          </div>
-          <div class="kpi-foot">
-            <span id="kpiBtnCounts">Btn1(D27): 0 · Btn2(D12): 0</span>
-            <span id="kpiCollectedTotal" style="color:#93c5fd;font-weight:700;">0 records</span>
-          </div>
+    <!-- LIVE CHART -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="section-title">
+        <span>📈 Real-Time Sensor &amp; Relay Trend</span>
+        <div style="font-size:12px;color:var(--muted);">
+          <span style="color:#f43f5e;">■ Temp (°C)</span> &nbsp;
+          <span style="color:#38bdf8;">■ Humidity (%)</span> &nbsp;
+          <span style="color:#facc15;">■ LDR (%)</span>
         </div>
       </div>
+      <div class="chart-wrap"><canvas id="telemetryChart"></canvas></div>
+    </div>
 
-      <!-- MIDDLE GRID: DASHBOARD RELAY CONTROLS + HARDWARE DIGITAL TWIN -->
-      <div class="mid-grid">
-
-        <!-- LEFT: FULL DASHBOARD RELAY & THRESHOLD CONTROL -->
-        <div class="card">
-          <div class="section-title">
-            <span>🎛️ Dashboard Relay &amp; Rule Control</span>
-            <button class="btn btn-green" onclick="sendControl({ auto: 1 })">🔄 Restore All to AUTO</button>
-          </div>
-
-          <!-- Relay 1 (Pin D18) -->
-          <div class="relay-ctrl-card" id="ctrlCardR1">
-            <div class="relay-top">
-              <div>
-                <h4>Relay 1 (R1 — Pin D18) · LED Lamp</h4>
-                <p id="r1RuleDesc">Auto Rule: Light LOW (&lt; 40%) &rarr; R1 OPEN (ON), else CLOSE (OFF)</p>
-              </div>
-              <span class="pill-tag" id="r1ModeBadge"
-                style="background:rgba(16,185,129,0.18);color:#34d399;">AUTO</span>
-            </div>
-            <div class="relay-actions">
-              <button class="btn btn-amber" onclick="sendControl({ r1: 'toggle' })">⚡ Toggle R1 ON/OFF</button>
-              <button class="btn btn-outline" onclick="sendControl({ r1: 1 })">Set OPEN (ON)</button>
-              <button class="btn btn-outline" onclick="sendControl({ r1: 0 })">Set CLOSE (OFF)</button>
-              <button class="btn btn-outline" onclick="sendControl({ r1: 'auto' })">R1 Auto</button>
-            </div>
-          </div>
-
-          <!-- Relay 2 (Pin D19) -->
-          <div class="relay-ctrl-card" id="ctrlCardR2">
-            <div class="relay-top">
-              <div>
-                <h4>Relay 2 (R2 — Pin D19) · DC Fan</h4>
-                <p id="r2RuleDesc">Auto Rule: Temp &gt; 24.0°C &rarr; R2 OPEN (ON), else CLOSE (OFF)</p>
-              </div>
-              <span class="pill-tag" id="r2ModeBadge"
-                style="background:rgba(16,185,129,0.18);color:#34d399;">AUTO</span>
-            </div>
-            <div class="relay-actions">
-              <button class="btn" onclick="sendControl({ r2: 'toggle' })">⚡ Toggle R2 ON/OFF</button>
-              <button class="btn btn-outline" onclick="sendControl({ r2: 1 })">Set OPEN (ON)</button>
-              <button class="btn btn-outline" onclick="sendControl({ r2: 0 })">Set CLOSE (OFF)</button>
-              <button class="btn btn-outline" onclick="sendControl({ r2: 'auto' })">R2 Auto</button>
-            </div>
-          </div>
-
-          <!-- Live Threshold Controls -->
-          <div class="thresh-bar">
-            <div>
-              <label for="inpLightThresh">Low Light R1 Threshold (%)</label>
-              <input type="number" id="inpLightThresh" min="1" max="99" step="1" value="40" />
-            </div>
-            <div>
-              <label for="inpTempThresh">Temp R2 Threshold (°C)</label>
-              <input type="number" id="inpTempThresh" min="10" max="55" step="0.5" value="24.0" />
-            </div>
-            <button class="btn btn-outline" onclick="applyThresholds()">Apply Thresholds</button>
-          </div>
-
-          <!-- Simulator Sliders (Active in Simulator Mode) -->
-          <div class="sim-panel" id="simSlidersBox">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <span style="font-size:12.5px;font-weight:700;color:#93c5fd;">🧪 Simulator Sensor Inputs (Test Rules
-                Offline)</span>
-              <button class="btn btn-outline" style="padding:4px 9px;font-size:11px;"
-                onclick="sendControl({ logSheet: 1 })">+ Log Snapshot</button>
-            </div>
-            <div class="sim-row">
-              <label><span>LDR Light Level (Pin D34)</span><span id="lblSimLight">28 %</span></label>
-              <input type="range" id="rngLight" min="0" max="100" step="1" value="28" oninput="onSimInput()" />
-            </div>
-            <div class="sim-row">
-              <label><span>DHT22 Temperature (Pin D32)</span><span id="lblSimTemp">25.4 °C</span></label>
-              <input type="range" id="rngTemp" min="16" max="38" step="0.1" value="25.4" oninput="onSimInput()" />
-            </div>
-            <div class="sim-row">
-              <label><span>DHT22 Humidity (Pin D32)</span><span id="lblSimHum">66.2 %</span></label>
-              <input type="range" id="rngHum" min="25" max="98" step="0.2" value="66.2" oninput="onSimInput()" />
-            </div>
-          </div>
-        </div>
-
-        <!-- RIGHT: SSD1306 128x64 U8G2 OLED + PHYSICAL BUTTONS D27/D12 + RELAYS D18/D19 -->
-        <div class="card">
-          <div class="section-title">
-            <span>📟 SSD1306 128×64 I2C OLED Display (U8g2 Code Preview)</span>
-            <div style="display:flex;gap:6px;">
-              <button class="btn btn-outline" style="padding:4px 9px;font-size:11.5px;"
-                onclick="sendControl({ screen: 0 })">Screen 0 (Home)</button>
-              <button class="btn btn-outline" style="padding:4px 9px;font-size:11.5px;"
-                onclick="sendControl({ screen: 1 })">Screen 1 (Info)</button>
-            </div>
-          </div>
-
-          <div class="oled-pcb">
-            <div class="oled-pcb-top">
-              <span>0.96" I2C OLED · SSD1306 (0x3C)</span>
-              <span class="oled-pins">GND · VCC(3V3) · SCL(D22) · SDA(D21)</span>
-            </div>
-            <div class="oled-bezel">
-              <canvas id="oledCanvas" width="512" height="256"
-                title="True 128x64 pixel matrix — click R1 or R2 pill switch to toggle!"></canvas>
-            </div>
-          </div>
-
-          <!-- Push Buttons D27 & D12 -->
-          <div class="hw-buttons">
-            <div class="tactile-card">
-              <div>
-                <div style="font-size:13px;font-weight:700;">Button 1 (<code>Pin D27</code>)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Press &rarr; R1 ON / OFF</div>
-                <div style="font-size:11px;color:#93c5fd;margin-top:2px;" id="btn1PressLabel">Presses: 0</div>
-              </div>
-              <button class="push-cap" onclick="pressHardwareButton(1)"
-                title="Simulate / Trigger Button 1 (R1 ON/OFF)"></button>
-            </div>
-
-            <div class="tactile-card">
-              <div>
-                <div style="font-size:13px;font-weight:700;">Button 2 (<code>Pin D12</code>)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Press &rarr; R2 ON / OFF</div>
-                <div style="font-size:11px;color:#93c5fd;margin-top:2px;" id="btn2PressLabel">Presses: 0</div>
-              </div>
-              <button class="push-cap blue" onclick="pressHardwareButton(2)"
-                title="Simulate / Trigger Button 2 (R2 ON/OFF)"></button>
-            </div>
-          </div>
-
-          <!-- Dual Relays D18 & D19 -->
-          <div class="hw-loads">
-            <div class="load-card" id="cardR1">
-              <div class="load-visual">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#f8fafc" stroke-width="2"
-                  stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M9 18h6" />
-                  <path d="M10 22h4" />
-                  <path
-                    d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
-                </svg>
-              </div>
-              <div>
-                <div style="font-size:13px;font-weight:700;">R1 Load — LED Lamp</div>
-                <div style="font-size:11.5px;color:var(--muted);margin:2px 0;">
-                  <span class="relay-led" id="ledR1"></span>Pin <code>D18</code>
-                </div>
-                <div id="txtR1State" style="font-size:12px;font-weight:800;color:#fde047;">R1 OPEN (ON)</div>
-              </div>
-            </div>
-
-            <div class="load-card" id="cardR2">
-              <div class="load-visual">
-                <svg id="svgFan" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#38bdf8"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 12c0-3 2.5-5.5 5.5-5.5S23 9 23 12H12z" />
-                  <path d="M12 12c3 0 5.5 2.5 5.5 5.5S15 23 12 23V12z" />
-                  <path d="M12 12c0 3-2.5 5.5-5.5 5.5S1 15 1 12h11z" />
-                  <path d="M12 12c-3 0-5.5-2.5-5.5-5.5S9 1 12 1v11z" />
-                  <circle cx="12" cy="12" r="2" fill="#38bdf8" />
-                </svg>
-              </div>
-              <div>
-                <div style="font-size:13px;font-weight:700;">R2 Load — DC Fan</div>
-                <div style="font-size:11.5px;color:var(--muted);margin:2px 0;">
-                  <span class="relay-led" id="ledR2"></span>Pin <code>D19</code>
-                </div>
-                <div id="txtR2State" style="font-size:12px;font-weight:800;color:#38bdf8;">R2 OPEN (ON)</div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <!-- LIVE DATA LOG TABLE -->
+    <div class="card">
+      <div class="section-title">
+        <span>🗄️ Live Recorded Data History</span>
+        <button class="btn btn-outline" onclick="clearLogs()">Clear History</button>
       </div>
-
-      <!-- LIVE TELEMETRY CHART -->
-      <div class="card" style="margin-bottom:16px;">
-        <div class="section-title">
-          <span>📈 Collected Real-Time Sensor History Chart</span>
-          <div class="chart-legend">
-            <span><i class="leg-dot" style="background:#f43f5e;"></i>Temp (°C) [Rule &gt; 24°C]</span>
-            <span><i class="leg-dot" style="background:#38bdf8;"></i>Humidity (%)</span>
-            <span><i class="leg-dot" style="background:#facc15;"></i>Light (%) [Rule &lt; 40%]</span>
-          </div>
-        </div>
-        <div class="chart-wrap">
-          <canvas id="telemetryChart"></canvas>
-        </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Time</th><th>Temp (°C)</th><th>Humidity (%)</th><th>LDR (0-4095)</th><th>Relay 1 (13)</th><th>Relay 2 (12)</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
       </div>
-
-      <!-- RECENT COLLECTED DATA PREVIEW -->
-      <div class="card">
-        <div class="section-title">
-          <span>🗄️ Live Collected Data Stream (Latest 8 Records — Stored Inside Dashboard)</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-outline" onclick="exportCsv()">⬇ Export .CSV</button>
-            <button class="btn btn-outline" onclick="openTab('logs', document.querySelectorAll('.tab-btn')[1])">View
-              Full Dataset &rarr;</button>
-          </div>
-        </div>
-        <div class="data-table-wrap" style="max-height:240px;">
-          <table class="log-tbl">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Timestamp</th>
-                <th>Source / IP</th>
-                <th>Temp (°C)</th>
-                <th>Hum (%)</th>
-                <th>Light (%)</th>
-                <th>R1 (D18)</th>
-                <th>R2 (D19)</th>
-                <th>Event</th>
-              </tr>
-            </thead>
-            <tbody id="recentLogsBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================================================================
-         TAB 2: FULL COLLECTED DATA LOG & EXPORT (PERSISTED IN DASHBOARD)
-         ================================================================ -->
-    <section id="tab-logs" class="tab-panel">
-      <div class="card">
-        <div class="section-title">
-          <div>
-            <h3 style="font-size:16px;">All Collected ESP32 Sensor &amp; Control Data</h3>
-            <p style="font-size:12px;color:var(--muted);font-weight:400;">
-              Every sensor sample and relay/button action from your ESP32 IP or Firebase Cloud is collected and
-              persisted here.
-              You can also save <code>data_snapshot.json</code> into your GitHub repo so public visitors can browse
-              historical runs!
-            </p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-green" onclick="captureManualRow()">+ Record Current Sample</button>
-            <button class="btn btn-outline" onclick="exportCsv()">⬇ Download .CSV (Excel/Sheets)</button>
-            <button class="btn btn-outline" onclick="exportJsonSnapshot()">⬇ Save data_snapshot.json</button>
-            <button class="btn btn-rose" onclick="clearCollectedData()">🗑 Clear</button>
-          </div>
-        </div>
-
-        <div class="data-table-wrap">
-          <table class="log-tbl">
-            <thead>
-              <tr>
-                <th>Seq</th>
-                <th>Date &amp; Time</th>
-                <th>Node IP / Source</th>
-                <th>Temperature (°C)</th>
-                <th>Humidity (%)</th>
-                <th>Light (%)</th>
-                <th>LDR Raw</th>
-                <th>R1 (Pin D18)</th>
-                <th>R2 (Pin D19)</th>
-                <th>Mode</th>
-                <th>Trigger Event</th>
-              </tr>
-            </thead>
-            <tbody id="fullLogsBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================================================================
-         TAB 3: CIRCUIT SCHEMATIC & PINOUT
-         ================================================================ -->
-    <section id="tab-schematic" class="tab-panel">
-      <div class="card">
-        <div class="section-title">
-          <span>🔌 Hardware Wiring Schematic (LDR D34 · DHT22 D32 · OLED D21/D22 · Buttons D27/D12 · Relays D18/D19)</span>
-          <a href="circuit_schematic.png" target="_blank" class="btn btn-outline" style="text-decoration:none;">Open
-            Full-Res PNG ↗</a>
-        </div>
-        <div class="schem-img-box">
-          <img src="circuit_schematic.png" alt="ESP32 Circuit Schematic" />
-        </div>
-      </div>
-    </section>
-
+    </div>
   </main>
 
   <script>
-    // ========================================================================
-    // PUBLIC GITHUB PAGES DEFAULT CONFIGURATION
-    // Paste your Firebase Realtime Database URL (or default ESP32 IP) below
-    // before pushing to GitHub so visitors see your live data automatically!
-    // ========================================================================
-    const PUBLIC_DEFAULT_CONFIG = {
-      espIp: '',        // Optional LAN IP, e.g. '192.168.1.105'
-      firebaseUrl: '',  // Optional Public HTTPS URL, e.g. 'https://your-db.firebasedatabase.app'
-      firebaseSecret: ''
-    };
-
-    const STORAGE_KEY_LOGS = 'esp32_smart_env_collected_logs_v2';
-    const STORAGE_KEY_CFG = 'esp32_smart_env_conn_cfg_v2';
-
+    const STORAGE_KEY = 'esp32_live_logs_v3';
     const state = {
-      mode: 'sim',      // 'ip' | 'firebase' | 'sim'
+      mode: 'sim',
       espIp: '',
-      fbUrl: '',
-      fbSecret: '',
-      connected: false,
-      lastEspSeq: 0,
-      rssi: -52,
-      tempC: 25.4,
-      humPct: 66.2,
+      temp: 26.2,
+      hum: 64,
+      ldr: 2450,
       dhtValid: true,
-      lightPct: 28,
-      ldrRaw: 2948,
-      r1On: true,
-      r2On: true,
-      r1Manual: false,
-      r2Manual: false,
-      tempThreshold: 24.0,
-      lightThreshold: 40,
-      btn1Count: 0,
-      btn2Count: 0,
-      oledScreen: 0,
-      banner: '',
-      bannerUntil: 0,
-      pollTimer: null
+      r1: true,
+      r2: true,
+      lastLdrHigh: true,
+      lastTempHigh: true,
+      timer: null
     };
 
-    let collectedLogs = [];
-    let localSeqCounter = 0;
+    let logs = [];
+    try { logs = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch (_) {}
 
-    // ========================================================================
-    // TRUE 128x64 1-BIT PIXEL FRAMEBUFFER SSD1306 U8G2 OLED RENDERER
-    // Executes the exact same pixel coordinates, XBM icons, bitmap font,
-    // and pill switches as drawHomeScreen() / drawSettingsScreen() in .ino!
-    // ========================================================================
-    const ICON_TEMP_XBM = [
-      0xE0, 0x01, 0x60, 0x07, 0x20, 0x3B, 0x60, 0x22, 0x20, 0x3A, 0xE0, 0x0A, 0xE0, 0x3A, 0xA0, 0x02,
-      0xA0, 0x3A, 0xA0, 0x03, 0xB0, 0x0D, 0xF0, 0x05, 0xF0, 0x05, 0x20, 0x02, 0xC0, 0x01, 0x00, 0x00
-    ];
-    const ICON_LED_XBM = [
-      0x00, 0x00, 0xC0, 0x03, 0x60, 0x06, 0xB0, 0x0F, 0xD0, 0x0F, 0xD0, 0x0F, 0xD0, 0x0F, 0xF0, 0x0F,
-      0x00, 0x00, 0xF8, 0x1F, 0xF8, 0x1F, 0x00, 0x00, 0x60, 0x06, 0x60, 0x06, 0x60, 0x06, 0x00, 0x00
-    ];
-
-    // Standard GLCD 5x7 column-major bitmap font (bit 0 = top row, bit 6 = bottom row)
-    const FONT_5X7 = {
-      ' ': [0x00,0x00,0x00,0x00,0x00], '%': [0x23,0x13,0x08,0x64,0x62],
-      '(': [0x00,0x1C,0x22,0x41,0x00], ')': [0x00,0x41,0x22,0x1C,0x00],
-      '-': [0x08,0x08,0x08,0x08,0x08], '.': [0x00,0x60,0x60,0x00,0x00],
-      '/': [0x20,0x10,0x08,0x04,0x02], '0': [0x3E,0x51,0x49,0x45,0x3E],
-      '1': [0x00,0x42,0x7F,0x40,0x00], '2': [0x42,0x61,0x51,0x49,0x46],
-      '3': [0x21,0x41,0x45,0x4B,0x31], '4': [0x18,0x14,0x12,0x7F,0x10],
-      '5': [0x27,0x45,0x45,0x45,0x39], '6': [0x3C,0x4A,0x49,0x49,0x30],
-      '7': [0x01,0x71,0x09,0x05,0x03], '8': [0x36,0x49,0x49,0x49,0x36],
-      '9': [0x06,0x49,0x49,0x29,0x1E], ':': [0x00,0x36,0x36,0x00,0x00],
-      '<': [0x08,0x14,0x22,0x41,0x00], '>': [0x00,0x41,0x22,0x14,0x08],
-      'A': [0x7E,0x11,0x11,0x11,0x7E], 'B': [0x7F,0x49,0x49,0x49,0x36],
-      'C': [0x3E,0x41,0x41,0x41,0x22], 'D': [0x7F,0x41,0x41,0x22,0x1C],
-      'E': [0x7F,0x49,0x49,0x49,0x41], 'F': [0x7F,0x09,0x09,0x09,0x01],
-      'G': [0x3E,0x41,0x49,0x49,0x7A], 'H': [0x7F,0x08,0x08,0x08,0x7F],
-      'I': [0x00,0x41,0x7F,0x41,0x00], 'L': [0x7F,0x40,0x40,0x40,0x40],
-      'M': [0x7F,0x02,0x0C,0x02,0x7F], 'N': [0x7F,0x04,0x08,0x10,0x7F],
-      'O': [0x3E,0x41,0x41,0x41,0x3E], 'P': [0x7F,0x09,0x09,0x09,0x06],
-      'R': [0x7F,0x09,0x19,0x29,0x46], 'S': [0x46,0x49,0x49,0x49,0x31],
-      'T': [0x01,0x01,0x7F,0x01,0x01], 'U': [0x3F,0x40,0x40,0x40,0x3F],
-      'W': [0x3F,0x40,0x38,0x40,0x3F], 'a': [0x20,0x54,0x54,0x54,0x78],
-      'b': [0x7F,0x48,0x44,0x44,0x38], 'c': [0x38,0x44,0x44,0x44,0x20],
-      'd': [0x38,0x44,0x44,0x48,0x7F], 'e': [0x38,0x54,0x54,0x54,0x18],
-      'f': [0x08,0x7E,0x09,0x01,0x02], 'g': [0x0C,0x52,0x52,0x52,0x3E],
-      'h': [0x7F,0x08,0x04,0x04,0x78], 'i': [0x00,0x44,0x7D,0x40,0x00],
-      'l': [0x00,0x41,0x7F,0x40,0x00], 'm': [0x7C,0x04,0x18,0x04,0x78],
-      'n': [0x7C,0x08,0x04,0x04,0x78], 'o': [0x38,0x44,0x44,0x44,0x38],
-      'p': [0x7C,0x14,0x14,0x14,0x08], 'r': [0x7C,0x08,0x04,0x04,0x08],
-      's': [0x48,0x54,0x54,0x54,0x20], 't': [0x04,0x3F,0x44,0x40,0x20],
-      'u': [0x3C,0x40,0x40,0x20,0x7C], 'w': [0x3C,0x40,0x30,0x40,0x3C]
-    };
-
-    const oledCanvas = document.getElementById('oledCanvas');
-    const octx = oledCanvas.getContext('2d');
-    const OLED_SCALE = 4; // 128x64 -> 512x256 true 4x dot-matrix scaling
-    const oledFb = new Uint8Array(128 * 64);
-
-    // Click directly on R1 or R2 pill switches inside the virtual OLED!
-    oledCanvas.addEventListener('click', (ev) => {
-      const rect = oledCanvas.getBoundingClientRect();
-      const ox = ((ev.clientX - rect.left) / rect.width) * 128;
-      const oy = ((ev.clientY - rect.top) / rect.height) * 64;
-      if (state.oledScreen === 0 && oy >= 32 && oy <= 62) {
-        if (ox >= 4 && ox <= 62) sendControl({ r1: 'toggle' });
-        else if (ox >= 72 && ox <= 126) sendControl({ r2: 'toggle' });
-      } else if (oy <= 11) {
-        sendControl({ screen: 'toggle' });
-      }
-    });
-
-    function fbClear() { oledFb.fill(0); }
-
-    function fbSet(x, y, val = 1) {
-      const ix = Math.round(x), iy = Math.round(y);
-      if (ix < 0 || ix >= 128 || iy < 0 || iy >= 64) return;
-      oledFb[iy * 128 + ix] = val ? 1 : 0;
-    }
-
-    function fbHLine(x, y, w, val = 1) {
-      for (let i = 0; i < w; i++) fbSet(x + i, y, val);
-    }
-
-    function fbVLine(x, y, h, val = 1) {
-      for (let i = 0; i < h; i++) fbSet(x, y + i, val);
-    }
-
-    function fbDrawXbmp(x0, y0, w, h, bytes) {
-      const rowBytes = Math.ceil(w / 8);
-      for (let ry = 0; ry < h; ry++) {
-        for (let rx = 0; rx < w; rx++) {
-          const b = bytes[ry * rowBytes + (rx >> 3)];
-          if ((b >> (rx & 7)) & 1) fbSet(x0 + rx, y0 + ry, 1);
-        }
-      }
-    }
-
-    // Bitmap text renderer: advance=6 mimics u8g2_font_6x10_tf, advance=5 mimics u8g2_font_5x7/5x8
-    function fbDrawText(x0, y0, str, advance = 6, tall = true) {
-      let cx = x0;
-      for (let i = 0; i < str.length; i++) {
-        const ch = str[i];
-        const g = FONT_5X7[ch] || FONT_5X7[ch.toUpperCase()] || FONT_5X7[' '];
-        for (let col = 0; col < 5; col++) {
-          const mask = g[col];
-          for (let row = 0; row < 7; row++) {
-            if ((mask >> row) & 1) {
-              if (tall) {
-                // Stretch 7px glyph height cleanly into 8px tall 6x10 cell
-                const py = y0 + row + (row >= 4 ? 1 : 0);
-                fbSet(cx + col, py, 1);
-                if (row === 3) fbSet(cx + col, y0 + 4, 1);
-              } else {
-                fbSet(cx + col, y0 + row, 1);
-              }
-            }
-          }
-        }
-        cx += advance;
-      }
-    }
-
-    function fbDrawDisc(cx, cy, r, val = 1) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy <= r * r + 1) fbSet(cx + dx, cy + dy, val);
-        }
-      }
-    }
-
-    // Exact U8g2 pill switch at (x, y, 22, 10, 4) matching drawRelayPillSwitch() in .ino
-    function fbDrawPillSwitch(x, y, isOn) {
-      const w = 22, h = 10;
-      if (isOn) {
-        // Filled rounded pill box (w=22, h=10, r=4)
-        for (let ry = 0; ry < h; ry++) {
-          let inset = 0;
-          if (ry === 0 || ry === 9) inset = 3;
-          else if (ry === 1 || ry === 8) inset = 1;
-          else if (ry === 2 || ry === 7) inset = 1;
-          for (let rx = inset; rx < w - inset; rx++) fbSet(x + rx, y + ry, 1);
-        }
-        // Cutout 3px knob on RIGHT (x + 16, y + 5)
-        fbDrawDisc(x + 16, y + 5, 3, 0);
-      } else {
-        // Outline rounded pill frame (w=22, h=10, r=4)
-        fbHLine(x + 3, y, w - 6, 1);
-        fbHLine(x + 3, y + h - 1, w - 6, 1);
-        fbVLine(x, y + 3, h - 6, 1);
-        fbVLine(x + w - 1, y + 3, h - 6, 1);
-        fbSet(x + 1, y + 2, 1); fbSet(x + 2, y + 1, 1);
-        fbSet(x + w - 2, y + 2, 1); fbSet(x + w - 3, y + 1, 1);
-        fbSet(x + 1, y + h - 3, 1); fbSet(x + 2, y + h - 2, 1);
-        fbSet(x + w - 2, y + h - 3, 1); fbSet(x + w - 3, y + h - 2, 1);
-        // Solid 3px knob on LEFT (x + 5, y + 5) -> matches DisplayKit (14,51) & (85,51)!
-        fbDrawDisc(x + 5, y + 5, 3, 1);
-      }
-    }
-
-    function renderOledScreen() {
-      fbClear();
-      const fullAuto = !state.r1Manual && !state.r2Manual;
-
-      if (state.oledScreen === 1) {
-        // Exact match to drawSettingsScreen() in ESP32_SmartEnv_Cloud.ino
-        fbDrawText(1, 1, 'ESPCloud - Info', 6, true);
-        fbHLine(0, 10, 128, 1);
-
-        const ipStr = (state.espIp && state.espIp !== '0.0.0.0') ? `IP: ${state.espIp}` : 'IP: WiFi Disconnected';
-        fbDrawText(2, 14, ipStr.slice(0, 24), 5, false);
-        fbDrawText(2, 26, `R1(D18): Light < ${state.lightThreshold}%`, 5, false);
-        fbDrawText(2, 38, `R2(D19): Temp > ${state.tempThreshold.toFixed(1)}C`, 5, false);
-        fbDrawText(2, 50, `Btn1:${state.btn1Count}  Btn2:${state.btn2Count}`, 5, false);
-      } else {
-        // Exact match to drawHomeScreen() in ESP32_SmartEnv_Cloud.ino!
-        fbDrawText(1, 1, 'ESPCloud', 6, true);
-
-        let topRight = fullAuto ? 'AUTO' : 'MAN';
-        if (Date.now() < state.bannerUntil) {
-          topRight = state.banner;
-        } else if (state.espIp && state.espIp !== '0.0.0.0') {
-          topRight = state.espIp;
-        }
-        const rightX = Math.max(52, 127 - topRight.length * 5);
-        fbDrawText(rightX, 2, topRight, 5, false);
-
-        // u8g2.drawLine(0, 10, 127, 10)
-        fbHLine(0, 10, 128, 1);
-
-        // u8g2.drawXBMP(1, 13, 16, 16, icon_temp) + "T/H:.." at (17, 15)
-        fbDrawXbmp(1, 13, 16, 16, ICON_TEMP_XBM);
-        const thStr = state.dhtValid
-          ? `T/H:${Math.round(state.tempC)}/${Math.round(state.humPct)}`
-          : 'T/H:--/--';
-        fbDrawText(17, 15, thStr, 5, false);
-
-        // u8g2.drawXBMP(64, 12, 16, 16, icon_led) + "L:..%" at (80, 14)
-        fbDrawXbmp(64, 12, 16, 16, ICON_LED_XBM);
-        fbDrawText(80, 14, `L:${state.lightPct}%`, 6, true);
-
-        // "R1:ON/OFF" at (9, 34) + pill switch at (9, 46)
-        fbDrawText(9, 34, `R1:${state.r1On ? 'ON' : 'OFF'}`, 6, true);
-        fbDrawPillSwitch(9, 46, state.r1On);
-
-        // "R2:ON/OFF" at (80, 34) + pill switch at (80, 46)
-        fbDrawText(80, 34, `R2:${state.r2On ? 'ON' : 'OFF'}`, 6, true);
-        fbDrawPillSwitch(80, 46, state.r2On);
-      }
-
-      // Flush 128x64 pixel buffer to canvas as crisp individual SSD1306 OLED pixels
-      octx.fillStyle = '#030712';
-      octx.fillRect(0, 0, oledCanvas.width, oledCanvas.height);
-
-      for (let y = 0; y < 64; y++) {
-        // Classic dual-zone / cyan SSD1306 tint: subtle ice-cyan glow
-        for (let x = 0; x < 128; x++) {
-          if (oledFb[y * 128 + x]) {
-            octx.fillStyle = '#67e8f9';
-            octx.fillRect(x * OLED_SCALE, y * OLED_SCALE, OLED_SCALE - 0.5, OLED_SCALE - 0.5);
-          } else {
-            octx.fillStyle = 'rgba(56, 189, 248, 0.025)';
-            octx.fillRect(x * OLED_SCALE, y * OLED_SCALE, OLED_SCALE - 1, OLED_SCALE - 1);
-          }
-        }
-      }
-    }
-
-    function showBanner(text, ms = 2400) {
-      state.banner = text;
-      state.bannerUntil = Date.now() + ms;
-      renderUI();
-    }
-
-    function setConnectionStatus(label, level = 'ok') {
-      const pill = document.getElementById('connPill');
-      pill.classList.remove('warn', 'err');
-      if (level === 'warn') pill.classList.add('warn');
-      if (level === 'err') pill.classList.add('err');
-      document.getElementById('connText').textContent = label;
-    }
-
-    // ========================================================================
-    // AUTOMATIC SENSOR CONTROL (SIMULATOR ENGINE)
-    // Rules:
-    //   1. Light < lightThreshold (40%) -> R1 OPEN (ON), else CLOSE (OFF)
-    //   2. Temp  > tempThreshold (24.0°C) -> R2 OPEN (ON), else CLOSE (OFF)
-    // ========================================================================
-    function evaluateLocalAutoRules() {
-      const prevR1 = state.r1On;
-      const prevR2 = state.r2On;
-
-      if (!state.r1Manual) {
-        state.r1On = (state.lightPct < state.lightThreshold);
-      }
-      if (!state.r2Manual) {
-        state.r2On = (state.tempC > state.tempThreshold);
-      }
-
-      if (state.r1On !== prevR1 || state.r2On !== prevR2) {
-        appendCollectedLog('Auto Threshold');
-      }
-    }
-
-    // ========================================================================
-    // COLLECTED DATA ENGINE (STORED INSIDE DASHBOARD + SYNCED WITH ESP32)
-    // ========================================================================
     function pad2(n) { return String(n).padStart(2, '0'); }
-
-    function formatNow() {
+    function nowStr() {
       const d = new Date();
-      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+      return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
     }
 
-    function saveLogsToStorage() {
-      try {
-        localStorage.setItem(STORAGE_KEY_LOGS, JSON.stringify(collectedLogs.slice(0, 500)));
-      } catch (_) { }
-    }
-
-    function appendCollectedLog(eventName, customSample = null) {
-      const entry = customSample || {
-        seq: ++localSeqCounter,
-        timestamp: formatNow(),
-        source: state.mode === 'ip' ? (state.espIp || 'ESP32-IP')
-          : state.mode === 'firebase' ? (state.espIp && state.espIp !== '0.0.0.0' ? `Cloud (${state.espIp})` : 'GitHub Cloud')
-            : 'Simulator',
-        tempC: Number(state.tempC.toFixed(1)),
-        humPct: Number(state.humPct.toFixed(1)),
-        lightPct: state.lightPct,
-        ldrRaw: state.ldrRaw,
-        r1On: state.r1On,
-        r2On: state.r2On,
-        r1Man: state.r1Manual,
-        r2Man: state.r2Manual,
-        event: eventName
-      };
-
-      collectedLogs.unshift(entry);
-      if (collectedLogs.length > 500) collectedLogs.length = 500;
-      saveLogsToStorage();
-      renderLogTables();
+    function recordPoint() {
+      logs.unshift({
+        epoch: Math.floor(Date.now() / 1000),
+        time: nowStr(),
+        temp: Number(state.temp.toFixed(1)),
+        hum: Math.round(state.hum),
+        ldr: state.ldr,
+        r1: state.r1,
+        r2: state.r2
+      });
+      if (logs.length > 2000) logs.length = 2000;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(logs.slice(0, 500))); } catch (_) {}
+      renderAnalysisAndTable();
       drawChart();
     }
 
-    function ingestEspHistoryArray(historyArr, sourceLabel) {
-      if (!Array.isArray(historyArr) || historyArr.length === 0) return;
-      let added = false;
-      historyArr.forEach(item => {
-        if (item.seq <= state.lastEspSeq) return;
-        state.lastEspSeq = item.seq;
-        localSeqCounter = Math.max(localSeqCounter, item.seq);
-        collectedLogs.unshift({
-          seq: item.seq,
-          timestamp: formatNow(),
-          source: sourceLabel,
-          tempC: Number(item.tempC),
-          humPct: Number(item.humPct),
-          lightPct: Number(item.lightPct),
-          ldrRaw: Number(item.ldrRaw),
-          r1On: Boolean(item.r1On),
-          r2On: Boolean(item.r2On),
-          r1Man: Boolean(item.r1Man),
-          r2Man: Boolean(item.r2Man),
-          event: item.event || 'ESP32 Sample'
-        });
-        added = true;
+    function renderAnalysisAndTable() {
+      document.getElementById('kpiCount').textContent = logs.length;
+      if (logs.length === 0) return;
+      document.getElementById('kpiLastTime').textContent = logs[0].time.split(' ')[1];
+
+      let minT = Infinity, maxT = -Infinity, sumT = 0, sumL = 0, r1Cnt = 0, r2Cnt = 0;
+      logs.forEach(r => {
+        if (r.temp < minT) minT = r.temp;
+        if (r.temp > maxT) maxT = r.temp;
+        sumT += r.temp;
+        sumL += r.ldr;
+        if (r.r1) r1Cnt++;
+        if (r.r2) r2Cnt++;
       });
-      if (added) {
-        if (collectedLogs.length > 500) collectedLogs.length = 500;
-        saveLogsToStorage();
-        renderLogTables();
-        drawChart();
-      }
-    }
 
-    function renderLogTables() {
-      document.getElementById('logCountBadge').textContent = collectedLogs.length;
-      document.getElementById('kpiCollectedTotal').textContent = `${collectedLogs.length} records`;
+      document.getElementById('anTempMinMax').textContent = `${minT.toFixed(1)} / ${maxT.toFixed(1)}°C`;
+      document.getElementById('anTempAvg').textContent    = `${(sumT / logs.length).toFixed(1)} °C`;
+      document.getElementById('anLdrAvg').textContent     = Math.round(sumL / logs.length);
+      document.getElementById('anDuty').textContent       = `${Math.round((r1Cnt / logs.length) * 100)}% / ${Math.round((r2Cnt / logs.length) * 100)}%`;
 
-      // Recent 8 on Dashboard tab
-      const recentBody = document.getElementById('recentLogsBody');
-      recentBody.innerHTML = collectedLogs.slice(0, 8).map(r => `
+      document.getElementById('logBody').innerHTML = logs.slice(0, 50).map((r, idx) => `
         <tr>
-          <td>#${r.seq}</td>
-          <td>${r.timestamp}</td>
-          <td style="color:#93c5fd;">${r.source}</td>
-          <td>${Number(r.tempC).toFixed(1)}</td>
-          <td>${Number(r.humPct).toFixed(1)}</td>
-          <td>${r.lightPct}%</td>
-          <td style="color:${r.r1On ? '#fde047' : '#64748b'};font-weight:700;">${r.r1On ? 'OPEN (ON)' : 'CLOSE (OFF)'}</td>
-          <td style="color:${r.r2On ? '#38bdf8' : '#64748b'};font-weight:700;">${r.r2On ? 'OPEN (ON)' : 'CLOSE (OFF)'}</td>
-          <td>${r.event}</td>
-        </tr>
-      `).join('');
-
-      // Full dataset tab
-      const fullBody = document.getElementById('fullLogsBody');
-      fullBody.innerHTML = collectedLogs.slice(0, 200).map(r => `
-        <tr>
-          <td>#${r.seq}</td>
-          <td>${r.timestamp}</td>
-          <td style="color:#93c5fd;">${r.source}</td>
-          <td>${Number(r.tempC).toFixed(1)} °C</td>
-          <td>${Number(r.humPct).toFixed(1)} %</td>
-          <td>${r.lightPct} %</td>
-          <td>${r.ldrRaw}</td>
-          <td style="color:${r.r1On ? '#fde047' : '#64748b'};font-weight:700;">${r.r1On ? 'OPEN (ON)' : 'CLOSE (OFF)'}</td>
-          <td style="color:${r.r2On ? '#38bdf8' : '#64748b'};font-weight:700;">${r.r2On ? 'OPEN (ON)' : 'CLOSE (OFF)'}</td>
-          <td>${(!r.r1Man && !r.r2Man) ? 'AUTO' : 'MANUAL'}</td>
-          <td>${r.event}</td>
+          <td>${logs.length - idx}</td>
+          <td>${r.time}</td>
+          <td>${r.temp.toFixed(1)}</td>
+          <td>${r.hum}%</td>
+          <td>${r.ldr}</td>
+          <td style="color:${r.r1 ? '#fde047' : '#64748b'};font-weight:700;">${r.r1 ? 'ON' : 'OFF'}</td>
+          <td style="color:${r.r2 ? '#38bdf8' : '#64748b'};font-weight:700;">${r.r2 ? 'ON' : 'OFF'}</td>
         </tr>
       `).join('');
     }
 
-    function captureManualRow() {
-      appendCollectedLog('Manual Capture');
-      showBanner('Row Saved!');
-    }
+    // Pixel-accurate OLED mirror matching drawOled() in ESP32_SmartEnv_Cloud.ino
+    const oCanvas = document.getElementById('oledCanvas');
+    const oCtx = oCanvas.getContext('2d');
+    function drawOledMirror() {
+      oCtx.fillStyle = '#030712';
+      oCtx.fillRect(0, 0, 384, 192);
+      oCtx.fillStyle = '#67e8f9';
+      oCtx.strokeStyle = '#67e8f9';
+      oCtx.textBaseline = 'top';
 
-    function clearCollectedData() {
-      collectedLogs = [];
-      localStorage.removeItem(STORAGE_KEY_LOGS);
-      renderLogTables();
-      drawChart();
-    }
+      oCtx.font = 'bold 22px Consolas, monospace';
+      oCtx.fillText('ESP32 Monitor', 6, 4);
 
-    function exportCsv() {
-      const headers = ['Seq', 'Timestamp', 'Source_IP', 'Temperature_C', 'Humidity_Pct', 'Light_Pct', 'LDR_Raw', 'R1_D18', 'R2_D19', 'Mode', 'Event'];
-      const rows = [headers.join(',')];
-      [...collectedLogs].reverse().forEach(r => {
-        rows.push([
-          r.seq, `"${r.timestamp}"`, `"${r.source}"`, r.tempC, r.humPct, r.lightPct, r.ldrRaw,
-          r.r1On ? 'OPEN_ON' : 'CLOSE_OFF',
-          r.r2On ? 'OPEN_ON' : 'CLOSE_OFF',
-          (!r.r1Man && !r.r2Man) ? 'AUTO' : 'MANUAL',
-          `"${r.event}"`
-        ].join(','));
-      });
-      const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'ESP32_Collected_Dashboard_Data.csv';
-      a.click();
-    }
-
-    function exportJsonSnapshot() {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        espIp: state.espIp,
-        latestState: {
-          tempC: state.tempC, humPct: state.humPct, lightPct: state.lightPct,
-          r1On: state.r1On, r2On: state.r2On,
-          tempThreshold: state.tempThreshold, lightThreshold: state.lightThreshold
-        },
-        logs: collectedLogs
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'data_snapshot.json';
-      a.click();
-    }
-
-    // ========================================================================
-    // DIRECT ESP32 IP ENGINE + FIREBASE GITHUB PAGES CLOUD ENGINE
-    // ========================================================================
-    function cleanIpHost(raw) {
-      return raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    }
-
-    function saveConnConfig() {
-      try {
-        localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify({
-          mode: state.mode, espIp: state.espIp, fbUrl: state.fbUrl
-        }));
-      } catch (_) { }
-    }
-
-    function setMode(newMode) {
-      state.mode = newMode;
-      if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
-
-      document.getElementById('btnModeIp').classList.toggle('active', newMode === 'ip');
-      document.getElementById('btnModeCloud').classList.toggle('active', newMode === 'firebase');
-      document.getElementById('btnModeSim').classList.toggle('active', newMode === 'sim');
-      document.getElementById('simSlidersBox').style.display = (newMode === 'sim') ? 'block' : 'none';
-      document.getElementById('httpsMixedWarn').style.display = 'none';
-
-      if (newMode === 'ip') {
-        if (state.espIp) startEspIpPolling();
-        else setConnectionStatus('Enter your ESP32 IP Address below and click Connect IP', 'warn');
-      } else if (newMode === 'firebase') {
-        if (state.fbUrl) startFirebasePolling();
-        else setConnectionStatus('Enter your Firebase RTDB URL below and click Sync Cloud', 'warn');
-      } else {
-        state.connected = false;
-        setConnectionStatus('Interactive Simulator Active (Offline Test Mode)', 'ok');
+      if (state.espIp) {
+        oCtx.font = 'bold 15px Consolas, monospace';
+        const w = oCtx.measureText(state.espIp).width;
+        oCtx.fillText(state.espIp, 378 - w, 8);
       }
-      saveConnConfig();
-      renderUI();
+      oCtx.fillRect(0, 33, 384, 3);
+
+      oCtx.font = 'bold 22px Consolas, monospace';
+      oCtx.fillText(state.dhtValid ? `T:${state.temp.toFixed(1)}C  H:${Math.round(state.hum)}%` : 'DHT22: Error', 6, 46);
+      oCtx.fillText(`LDR: ${state.ldr} (${state.ldr > 2000 ? 'HIGH' : 'LOW'})`, 6, 86);
+      oCtx.fillText(`R1:${state.r1 ? 'ON ' : 'OFF'}`, 6, 138);
+      oCtx.fillText(`R2:${state.r2 ? 'ON ' : 'OFF'}`, 204, 138);
     }
 
-    function connectEspIp() {
-      const host = cleanIpHost(document.getElementById('inpEspIp').value);
-      if (!host) {
-        setConnectionStatus('Please enter a valid ESP32 IP (e.g. 192.168.1.105)', 'warn');
-        return;
-      }
-      state.espIp = host;
-      state.lastEspSeq = 0;
-      setMode('ip');
-    }
-
-    function openDirectEspNode() {
-      const host = cleanIpHost(document.getElementById('inpEspIp').value || state.espIp);
-      if (!host) return alert('Enter your ESP32 IP address first (shown on top-right of the SSD1306 OLED).');
-      window.open(`http://${host}/`, '_blank');
-    }
-
-    async function pollEspIpOnce() {
-      if (state.mode !== 'ip' || !state.espIp) return;
-      const t0 = performance.now();
-      try {
-        const res = await fetch(`http://${state.espIp}/api/status?since=${state.lastEspSeq}`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const d = await res.json();
-        const pingMs = Math.round(performance.now() - t0);
-
-        applyRemoteStatusJson(d, state.espIp);
-        state.connected = true;
-        document.getElementById('httpsMixedWarn').style.display = 'none';
-        document.getElementById('espIpMeta').textContent = `${state.espIp} · ${pingMs}ms`;
-        setConnectionStatus(`Connected to ESP32 IP (${state.espIp} · RSSI ${d.rssi} dBm)`, 'ok');
-
-        // Optional dual-mirror: if Firebase URL is also filled in, mirror live snapshot to Firebase for GitHub viewers!
-        if (state.fbUrl) {
-          const base = state.fbUrl.replace(/\/+$/, '');
-          fetch(`${base}/smart_env/live.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(d)
-          }).catch(() => { });
-        }
-      } catch (err) {
-        state.connected = false;
-        if (window.location.protocol === 'https:') {
-          document.getElementById('httpsMixedWarn').style.display = 'block';
-          setConnectionStatus(`Blocked by HTTPS Mixed Content for http://${state.espIp} (See tip below)`, 'err');
-        } else {
-          setConnectionStatus(`Cannot reach ESP32 at http://${state.espIp} — check Wi-Fi & IP`, 'err');
-        }
-      }
-    }
-
-    function startEspIpPolling() {
-      if (state.pollTimer) clearInterval(state.pollTimer);
-      setConnectionStatus(`Connecting to ESP32 at http://${state.espIp}...`, 'warn');
-      pollEspIpOnce();
-      state.pollTimer = setInterval(pollEspIpOnce, 1500);
-    }
-
-    // Firebase GitHub Pages Public Cloud Sync
-    function connectFirebaseCloud() {
-      const url = document.getElementById('inpFbUrl').value.trim().replace(/\/+$/, '');
-      if (!url) {
-        setConnectionStatus('Please paste your Firebase Realtime Database URL', 'warn');
-        return;
-      }
-      state.fbUrl = url;
-      state.lastEspSeq = 0;
-      setMode('firebase');
-    }
-
-    async function pollFirebaseOnce() {
-      if (state.mode !== 'firebase' || !state.fbUrl) return;
-      try {
-        const res = await fetch(`${state.fbUrl}/smart_env/live.json`, { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const d = await res.json();
-        if (!d) {
-          setConnectionStatus('Firebase connected — waiting for ESP32 to upload /smart_env/live.json...', 'warn');
-          return;
-        }
-        applyRemoteStatusJson(d, d.ip ? `Cloud (${d.ip})` : 'GitHub Cloud');
-        state.connected = true;
-        setConnectionStatus(`Live via GitHub Cloud · ESP32 IP: ${d.ip || 'Online'}`, 'ok');
-      } catch (err) {
-        setConnectionStatus('Firebase Cloud connection error — check URL & Database Rules', 'err');
-      }
-    }
-
-    function startFirebasePolling() {
-      if (state.pollTimer) clearInterval(state.pollTimer);
-      setConnectionStatus('Connecting to Firebase Cloud...', 'warn');
-      pollFirebaseOnce();
-      state.pollTimer = setInterval(pollFirebaseOnce, 2200);
-    }
-
-    function applyRemoteStatusJson(d, sourceTag) {
-      if (d.ip) state.espIp = d.ip;
-      if (typeof d.temperatureC === 'number') state.tempC = d.temperatureC;
-      if (typeof d.humidityPct === 'number') state.humPct = d.humidityPct;
-      if (typeof d.dhtValid === 'boolean') state.dhtValid = d.dhtValid;
-      if (typeof d.lightPct === 'number') state.lightPct = d.lightPct;
-      if (typeof d.ldrRaw === 'number') state.ldrRaw = d.ldrRaw;
-      if (typeof d.r1On === 'boolean') state.r1On = d.r1On;
-      if (typeof d.r2On === 'boolean') state.r2On = d.r2On;
-      if (typeof d.r1Manual === 'boolean') state.r1Manual = d.r1Manual;
-      if (typeof d.r2Manual === 'boolean') state.r2Manual = d.r2Manual;
-      if (typeof d.tempThreshold === 'number') state.tempThreshold = d.tempThreshold;
-      if (typeof d.lightThreshold === 'number') state.lightThreshold = d.lightThreshold;
-      if (typeof d.oledScreen === 'number') state.oledScreen = d.oledScreen;
-      if (typeof d.btn1Count === 'number') state.btn1Count = d.btn1Count;
-      if (typeof d.btn2Count === 'number') state.btn2Count = d.btn2Count;
-
-      if (Array.isArray(d.history)) {
-        ingestEspHistoryArray(d.history, sourceTag);
-      }
-      renderUI();
-    }
-
-    // ========================================================================
-    // UNIFIED CONTROL DISPATCHER (DIRECT ESP32 IP / FIREBASE / SIMULATOR)
-    // ========================================================================
-    async function sendControl(params) {
-      // 1. Direct ESP32 IP REST API
-      if (state.mode === 'ip' && state.espIp) {
-        const qs = new URLSearchParams({ ...params, since: state.lastEspSeq }).toString();
-        try {
-          const res = await fetch(`http://${state.espIp}/api/control?${qs}`, { cache: 'no-store' });
-          if (res.ok) {
-            const d = await res.json();
-            applyRemoteStatusJson(d, state.espIp);
-            showBanner('ESP32 Updated');
-            return;
-          }
-        } catch (_) {
-          setConnectionStatus(`Control failed to reach http://${state.espIp}`, 'err');
-          return;
-        }
-      }
-
-      // 2. Apply state locally (for Simulator & optimistic Firebase update)
-      if (params.screen !== undefined) {
-        state.oledScreen = (params.screen === 'toggle') ? (state.oledScreen === 0 ? 1 : 0) : Number(params.screen);
-      }
-      if (params.tempThresh !== undefined) state.tempThreshold = Number(params.tempThresh);
-      if (params.lightThresh !== undefined) state.lightThreshold = Number(params.lightThresh);
-
-      if (params.auto !== undefined && Number(params.auto) === 1) {
-        state.r1Manual = false;
-        state.r2Manual = false;
-        evaluateLocalAutoRules();
-        appendCollectedLog('Dashboard -> AUTO');
-        showBanner('Mode->AUTO');
-      }
-      if (params.r1 !== undefined) {
-        if (params.r1 === 'auto') {
-          state.r1Manual = false;
-          evaluateLocalAutoRules();
-          appendCollectedLog('R1 -> AUTO');
-        } else {
-          state.r1Manual = true;
-          state.r1On = (params.r1 === 'toggle') ? !state.r1On : Boolean(Number(params.r1));
-          appendCollectedLog(`Dashboard R1 ${state.r1On ? 'OPEN' : 'CLOSE'}`);
-          showBanner(state.r1On ? 'R1->OPEN(ON)' : 'R1->CLS(OFF)');
-        }
-      }
-      if (params.r2 !== undefined) {
-        if (params.r2 === 'auto') {
-          state.r2Manual = false;
-          evaluateLocalAutoRules();
-          appendCollectedLog('R2 -> AUTO');
-        } else {
-          state.r2Manual = true;
-          state.r2On = (params.r2 === 'toggle') ? !state.r2On : Boolean(Number(params.r2));
-          appendCollectedLog(`Dashboard R2 ${state.r2On ? 'OPEN' : 'CLOSE'}`);
-          showBanner(state.r2On ? 'R2->OPEN(ON)' : 'R2->CLS(OFF)');
-        }
-      }
-      if (params.logSheet) {
-        appendCollectedLog('Manual Log');
-        showBanner('GS:Logged!');
-      }
-      renderUI();
-
-      // 3. Push control command to Firebase RTDB if in GitHub Cloud mode
-      if (state.mode === 'firebase' && state.fbUrl) {
-        try {
-          await fetch(`${state.fbUrl}/smart_env/control.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              autoMode: (!state.r1Manual && !state.r2Manual),
-              r1Manual: state.r1Manual,
-              r2Manual: state.r2Manual,
-              r1: state.r1On,
-              r2: state.r2On,
-              tempThreshold: state.tempThreshold,
-              lightThreshold: state.lightThreshold,
-              oledScreen: state.oledScreen
-            })
-          });
-        } catch (_) { }
-      }
-    }
-
-    function applyThresholds() {
-      const lt = parseInt(document.getElementById('inpLightThresh').value, 10);
-      const tt = parseFloat(document.getElementById('inpTempThresh').value);
-      if (isNaN(lt) || isNaN(tt)) return;
-      sendControl({ lightThresh: lt, tempThresh: tt });
-      showBanner('Rules Saved');
-    }
-
-    function pressHardwareButton(btnNum) {
-      if (state.mode === 'ip' || state.mode === 'firebase') {
-        // Trigger corresponding relay toggle via API
-        sendControl(btnNum === 1 ? { r1: 'toggle' } : { r2: 'toggle' });
-        return;
-      }
-      if (btnNum === 1) {
-        state.btn1Count++;
-        state.r1Manual = true;
-        state.r1On = !state.r1On;
-        appendCollectedLog('Button 1 (D27)');
-        showBanner(state.r1On ? 'Btn1->R1 ON' : 'Btn1->R1 OFF');
-      } else {
-        state.btn2Count++;
-        state.r2Manual = true;
-        state.r2On = !state.r2On;
-        appendCollectedLog('Button 2 (D12)');
-        showBanner(state.r2On ? 'Btn2->R2 ON' : 'Btn2->R2 OFF');
-      }
-      renderUI();
-    }
-
-    function onSimInput() {
-      if (state.mode !== 'sim') return;
-      state.lightPct = parseInt(document.getElementById('rngLight').value, 10);
-      state.tempC = parseFloat(document.getElementById('rngTemp').value);
-      state.humPct = parseFloat(document.getElementById('rngHum').value);
-      state.ldrRaw = Math.round(((100 - state.lightPct) / 100) * 4095);
-
-      document.getElementById('lblSimLight').textContent = `${state.lightPct} %`;
-      document.getElementById('lblSimTemp').textContent = `${state.tempC.toFixed(1)} °C`;
-      document.getElementById('lblSimHum').textContent = `${state.humPct.toFixed(1)} %`;
-
-      evaluateLocalAutoRules();
-      renderUI();
-    }
-
-    function copyPublicShareLink() {
-      const url = new URL(window.location.href);
-      if (state.fbUrl) url.searchParams.set('fb', state.fbUrl);
-      if (state.espIp) url.searchParams.set('ip', state.espIp);
-      navigator.clipboard.writeText(url.toString()).then(() => {
-        alert('Copied shareable dashboard URL:\n' + url.toString());
-      });
-    }
-
-    // ========================================================================
-    // RENDER DASHBOARD & SSD1306 128x64 OLED
-    // ========================================================================
     function renderUI() {
-      const isLowLight = state.lightPct < state.lightThreshold;
-      const isHighTemp = state.tempC > state.tempThreshold;
-      const fullAuto = !state.r1Manual && !state.r2Manual;
+      document.getElementById('kpiTemp').textContent = state.temp.toFixed(1);
+      document.getElementById('barTemp').style.width = `${Math.min(100, Math.max(0, (state.temp / 45) * 100))}%`;
+      document.getElementById('kpiTempState').textContent = state.temp > 25 ? 'ABOVE 25°C' : 'BELOW 25°C';
+      document.getElementById('kpiDhtOk').textContent = state.dhtValid ? 'Sensor: OK' : 'DHT22: Error';
 
-      // KPI values
-      document.getElementById('kpiLight').textContent = state.lightPct;
-      document.getElementById('kpiLdrRaw').textContent = `Raw ADC: ${state.ldrRaw} / 4095`;
-      document.getElementById('kpiLightRule').textContent = `Rule: < ${state.lightThreshold}% → R1 OPEN`;
-      document.getElementById('barLight').style.width = `${state.lightPct}%`;
+      document.getElementById('kpiHum').textContent = Math.round(state.hum);
+      document.getElementById('barHum').style.width = `${Math.min(100, Math.max(0, state.hum))}%`;
 
-      const lb = document.getElementById('kpiLightBadge');
-      lb.textContent = isLowLight ? 'LOW LIGHT' : 'BRIGHT / OK';
-      lb.style.background = isLowLight ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)';
-      lb.style.color = isLowLight ? '#fbbf24' : '#34d399';
+      document.getElementById('kpiLdr').textContent = state.ldr;
+      document.getElementById('barLdr').style.width = `${Math.round((state.ldr / 4095) * 100)}%`;
+      document.getElementById('kpiLdrState').textContent = state.ldr > 2000 ? 'HIGH' : 'LOW';
 
-      document.getElementById('kpiTemp').textContent = state.tempC.toFixed(1);
-      document.getElementById('kpiTempRule').textContent = `Rule: > ${state.tempThreshold.toFixed(1)}°C → R2 OPEN`;
-      document.getElementById('barTemp').style.width = `${Math.min(100, Math.max(0, ((state.tempC - 10) / 35) * 100))}%`;
+      document.getElementById('lblR1').textContent = state.r1 ? 'ON' : 'OFF';
+      document.getElementById('lblR2').textContent = state.r2 ? 'ON' : 'OFF';
+      document.getElementById('boxR1').classList.toggle('on-r1', state.r1);
+      document.getElementById('boxR2').classList.toggle('on-r2', state.r2);
 
-      const tb = document.getElementById('kpiTempBadge');
-      tb.textContent = isHighTemp ? `> ${state.tempThreshold.toFixed(1)}°C` : `≤ ${state.tempThreshold.toFixed(1)}°C`;
-      tb.style.background = isHighTemp ? 'rgba(244,63,94,0.2)' : 'rgba(59,130,246,0.2)';
-      tb.style.color = isHighTemp ? '#fda4af' : '#93c5fd';
+      const b1 = document.getElementById('btnR1');
+      b1.textContent = `Button R1: ${state.r1 ? 'ON' : 'OFF'}`;
+      b1.classList.toggle('is-on-r1', state.r1);
 
-      document.getElementById('kpiHum').textContent = state.humPct.toFixed(1);
-      document.getElementById('barHum').style.width = `${Math.min(100, Math.max(0, state.humPct))}%`;
-      document.getElementById('kpiDhtStatus').textContent = state.dhtValid ? 'Sensor: OK' : 'Sensor: Check D32';
+      const b2 = document.getElementById('btnR2');
+      b2.textContent = `Button R2: ${state.r2 ? 'ON' : 'OFF'}`;
+      b2.classList.toggle('is-on-r2', state.r2);
 
-      document.getElementById('kpiIpBadge').textContent =
-        (state.espIp && state.espIp !== '0.0.0.0') ? `IP: ${state.espIp}` : 'IP: Simulator';
+      document.getElementById('kpiIpTag').textContent = state.mode === 'ip' && state.espIp ? state.espIp : 'Simulator';
 
-      const ms = document.getElementById('kpiModeSummary');
-      ms.textContent = fullAuto ? 'AUTO SENSOR MODE' : 'MANUAL OVERRIDE';
-      ms.style.color = fullAuto ? '#34d399' : '#fbbf24';
-
-      document.getElementById('kpiBtnCounts').textContent = `Btn1(D27): ${state.btn1Count} · Btn2(D12): ${state.btn2Count}`;
-      document.getElementById('btn1PressLabel').textContent = `Presses: ${state.btn1Count}`;
-      document.getElementById('btn2PressLabel').textContent = `Presses: ${state.btn2Count}`;
-
-      // Relay Control Cards
-      document.getElementById('ctrlCardR1').classList.toggle('active-r1', state.r1On);
-      document.getElementById('ctrlCardR2').classList.toggle('active-r2', state.r2On);
-      document.getElementById('r1RuleDesc').textContent =
-        `Auto Rule: Light LOW (< ${state.lightThreshold}%) → R1 OPEN (ON), else CLOSE (OFF)`;
-      document.getElementById('r2RuleDesc').textContent =
-        `Auto Rule: Temp > ${state.tempThreshold.toFixed(1)}°C → R2 OPEN (ON), else CLOSE (OFF)`;
-
-      const b1 = document.getElementById('r1ModeBadge');
-      b1.textContent = state.r1Manual ? `MANUAL · ${state.r1On ? 'OPEN' : 'CLOSE'}` : `AUTO · ${state.r1On ? 'OPEN' : 'CLOSE'}`;
-      b1.style.background = state.r1Manual ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.18)';
-      b1.style.color = state.r1Manual ? '#fbbf24' : '#34d399';
-
-      const b2 = document.getElementById('r2ModeBadge');
-      b2.textContent = state.r2Manual ? `MANUAL · ${state.r2On ? 'OPEN' : 'CLOSE'}` : `AUTO · ${state.r2On ? 'OPEN' : 'CLOSE'}`;
-      b2.style.background = state.r2Manual ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.18)';
-      b2.style.color = state.r2Manual ? '#fbbf24' : '#34d399';
-
-      // Render DisplayKit U8g2 SSD1306 128x64 OLED Twin
-      renderOledScreen();
-
-      // Relay Load Animations
-      document.getElementById('cardR1').classList.toggle('lamp-active', state.r1On);
-      document.getElementById('cardR2').classList.toggle('fan-active', state.r2On);
-      document.getElementById('ledR1').classList.toggle('on', state.r1On);
-      document.getElementById('ledR2').classList.toggle('on', state.r2On);
-      document.getElementById('svgFan').classList.toggle('fan-spin', state.r2On);
-
-      const t1 = document.getElementById('txtR1State');
-      t1.textContent = state.r1On ? 'R1 OPEN (ON)' : 'R1 CLOSE (OFF)';
-      t1.style.color = state.r1On ? '#fde047' : 'var(--muted)';
-
-      const t2 = document.getElementById('txtR2State');
-      t2.textContent = state.r2On ? 'R2 OPEN (ON)' : 'R2 CLOSE (OFF)';
-      t2.style.color = state.r2On ? '#38bdf8' : 'var(--muted)';
+      drawOledMirror();
     }
 
-    // ========================================================================
-    // CANVAS CHART WITH 24°C & 40% THRESHOLD GUIDES
-    // ========================================================================
-    const canvas = document.getElementById('telemetryChart');
-    const ctx = canvas.getContext('2d');
-
+    // Live Chart
+    const cCanvas = document.getElementById('telemetryChart');
+    const cCtx = cCanvas.getContext('2d');
     function drawChart() {
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      if (rect.width === 0) return;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const rect = cCanvas.parentElement.getBoundingClientRect();
+      if (!rect.width) return;
+      cCanvas.width = rect.width; cCanvas.height = rect.height;
+      const W = rect.width, H = rect.height, padL = 36, padR = 12, padT = 12, padB = 24;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      cCtx.clearRect(0, 0, W, H);
 
-      const W = rect.width, H = rect.height;
-      const padL = 38, padR = 14, padT = 12, padB = 26;
-      const plotW = W - padL - padR, plotH = H - padT - padB;
-
-      ctx.clearRect(0, 0, W, H);
-
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.13)';
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '11px Consolas, monospace';
-      ctx.lineWidth = 1;
+      cCtx.strokeStyle = 'rgba(148,163,184,0.14)';
+      cCtx.fillStyle = '#94a3b8'; cCtx.font = '11px Consolas, monospace';
       for (let v = 0; v <= 100; v += 25) {
-        const y = padT + plotH - (v / 100) * plotH;
-        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-        ctx.fillText(String(v), 8, y + 4);
+        const y = padT + ph - (v / 100) * ph;
+        cCtx.beginPath(); cCtx.moveTo(padL, y); cCtx.lineTo(W - padR, y); cCtx.stroke();
+        cCtx.fillText(String(v), 6, y + 4);
       }
 
-      // Dashed threshold lines (24°C & 40% Light)
-      ctx.save();
-      ctx.setLineDash([5, 5]);
-      const yTempTh = padT + plotH - (state.tempThreshold / 100) * plotH;
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
-      ctx.beginPath(); ctx.moveTo(padL, yTempTh); ctx.lineTo(W - padR, yTempTh); ctx.stroke();
-
-      const yLightTh = padT + plotH - (state.lightThreshold / 100) * plotH;
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
-      ctx.beginPath(); ctx.moveTo(padL, yLightTh); ctx.lineTo(W - padR, yLightTh); ctx.stroke();
-      ctx.restore();
-
-      const pts = collectedLogs.slice(0, 35).reverse();
+      const pts = logs.slice(0, 30).reverse();
       if (pts.length < 2) return;
-
-      function plotLine(key, color) {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 2.3;
-        ctx.beginPath();
+      function line(fn, col) {
+        cCtx.strokeStyle = col; cCtx.lineWidth = 2.2; cCtx.beginPath();
         pts.forEach((p, i) => {
-          const x = padL + (i / (pts.length - 1)) * plotW;
-          const val = Math.min(100, Math.max(0, Number(p[key]) || 0));
-          const y = padT + plotH - (val / 100) * plotH;
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          const x = padL + (i / (pts.length - 1)) * pw;
+          const y = padT + ph - (Math.min(100, Math.max(0, fn(p))) / 100) * ph;
+          if (i === 0) cCtx.moveTo(x, y); else cCtx.lineTo(x, y);
         });
-        ctx.stroke();
+        cCtx.stroke();
       }
-
-      plotLine('humPct', '#38bdf8');
-      plotLine('lightPct', '#facc15');
-      plotLine('tempC', '#f43f5e');
-
-      ctx.fillStyle = '#64748b';
-      const step = Math.max(1, Math.floor(pts.length / 6));
-      for (let i = 0; i < pts.length; i += step) {
-        const x = padL + (i / (pts.length - 1)) * plotW;
-        const timePart = (pts[i].timestamp || '').split(' ')[1] || '';
-        ctx.fillText(timePart, x - 20, H - 6);
-      }
+      line(p => p.hum, '#38bdf8');
+      line(p => (p.ldr * 100) / 4095, '#facc15');
+      line(p => p.temp, '#f43f5e');
     }
     window.addEventListener('resize', drawChart);
 
-    function openTab(name, btn) {
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById(`tab-${name}`).classList.add('active');
-      if (btn) btn.classList.add('active');
-      if (name === 'dashboard') setTimeout(drawChart, 30);
-    }
+    // Controls & Modes
+    function setMode(m) {
+      state.mode = m;
+      if (state.timer) clearInterval(state.timer);
+      document.getElementById('btnIpMode').classList.toggle('active', m === 'ip');
+      document.getElementById('btnSimMode').classList.toggle('active', m === 'sim');
+      document.getElementById('simSliders').style.display = (m === 'sim') ? 'block' : 'none';
 
-    // ========================================================================
-    // INITIALIZATION (LOAD SAVED LOGS, URL PARAMS, OR REPO data_snapshot.json)
-    // ========================================================================
-    (async function initDashboard() {
-      // 1. Load previously collected logs from localStorage
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LOGS) || '[]');
-        if (Array.isArray(saved) && saved.length > 0) {
-          collectedLogs = saved;
-          localSeqCounter = Math.max(...saved.map(x => Number(x.seq) || 0), 0);
+      if (m === 'ip') {
+        if (!state.espIp) {
+          setPill('Enter ESP32 IP above', 'warn');
+        } else {
+          pollEsp();
+          state.timer = setInterval(pollEsp, 1500);
         }
-      } catch (_) { }
-
-      // 2. If hosted on GitHub Pages with a committed data_snapshot.json, load it when local logs are empty
-      if (collectedLogs.length === 0 && window.location.protocol.startsWith('http')) {
-        try {
-          const snapRes = await fetch('data_snapshot.json', { cache: 'no-store' });
-          if (snapRes.ok) {
-            const snap = await snapRes.json();
-            if (Array.isArray(snap.logs) && snap.logs.length > 0) {
-              collectedLogs = snap.logs;
-              localSeqCounter = Math.max(...collectedLogs.map(x => Number(x.seq) || 0), 0);
-            }
-          }
-        } catch (_) { }
-      }
-
-      // 3. Resolve connection config from URL params -> PUBLIC_DEFAULT_CONFIG -> localStorage
-      let savedCfg = {};
-      try { savedCfg = JSON.parse(localStorage.getItem(STORAGE_KEY_CFG) || '{}'); } catch (_) { }
-
-      const params = new URLSearchParams(window.location.search);
-      state.espIp = cleanIpHost(params.get('ip') || PUBLIC_DEFAULT_CONFIG.espIp || savedCfg.espIp || '');
-      state.fbUrl = (params.get('fb') || PUBLIC_DEFAULT_CONFIG.firebaseUrl || savedCfg.fbUrl || '').replace(/\/+$/, '');
-
-      document.getElementById('inpEspIp').value = state.espIp;
-      document.getElementById('inpFbUrl').value = state.fbUrl;
-
-      evaluateLocalAutoRules();
-      if (collectedLogs.length === 0) {
-        appendCollectedLog('Initial Boot');
       } else {
-        renderLogTables();
+        setPill('Simulator Active', 'ok');
+        state.timer = setInterval(() => recordPoint(), 3000);
       }
       renderUI();
-      setTimeout(drawChart, 50);
+    }
 
-      // Auto-connect if URL parameter or PUBLIC_DEFAULT_CONFIG was supplied!
-      if (params.get('fb') || PUBLIC_DEFAULT_CONFIG.firebaseUrl) {
-        setMode('firebase');
-      } else if (params.get('ip') || PUBLIC_DEFAULT_CONFIG.espIp) {
-        setMode('ip');
-      } else if (savedCfg.mode === 'ip' && state.espIp) {
-        setMode('ip');
-      } else if (savedCfg.mode === 'firebase' && state.fbUrl) {
-        setMode('firebase');
+    function setPill(txt, cls) {
+      const p = document.getElementById('connPill');
+      p.className = 'pill ' + (cls === 'ok' ? '' : cls);
+      document.getElementById('connText').textContent = txt;
+    }
+
+    function connectIp() {
+      const raw = document.getElementById('inpEspIp').value.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+      if (!raw) return;
+      state.espIp = raw;
+      localStorage.setItem('esp32_ip_v3', raw);
+      setMode('ip');
+    }
+
+    function getApiBase() {
+      // When served directly from the ESP32 at http://<ESP_IP>/, use relative paths!
+      if (window.location.protocol === 'http:' && window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+        return '';
       }
+      return state.espIp ? `http://${state.espIp}` : '';
+    }
 
-      // Periodic simulator collection every 5s when in Simulator mode
-      setInterval(() => {
-        if (state.mode === 'sim') {
-          appendCollectedLog('Periodic Sim');
-        }
-      }, 5000);
-    })();
+    async function pollEsp() {
+      if (state.mode !== 'ip') return;
+      const base = getApiBase();
+      if (!base && window.location.protocol === 'file:') return;
+      try {
+        const res = await fetch(`${base}/api/status`, { cache: 'no-store' });
+        if (!res.ok) throw new Error();
+        const d = await res.json();
+        if (d.ip) state.espIp = d.ip;
+        state.temp = Number(d.temp);
+        state.hum  = Number(d.hum);
+        state.dhtValid = Boolean(d.dhtValid);
+        state.ldr  = Number(d.ldr);
+        state.r1   = Boolean(d.r1);
+        state.r2   = Boolean(d.r2);
+        setPill(`Live ESP32 (${state.espIp || window.location.hostname})`, 'ok');
+        renderUI();
+        recordPoint();
+      } catch (_) {
+        setPill(`Cannot reach ESP32`, 'err');
+      }
+    }
+
+    async function pressRelayButton(num) {
+      if (state.mode === 'ip') {
+        const base = getApiBase();
+        await fetch(`${base}/api/control?r${num}=toggle`).catch(() => {});
+        pollEsp();
+      } else {
+        if (num === 1) state.r1 = !state.r1;
+        else state.r2 = !state.r2;
+        renderUI();
+        recordPoint();
+      }
+    }
+
+    function onSimChange() {
+      state.temp = parseFloat(document.getElementById('rngT').value);
+      state.ldr  = parseInt(document.getElementById('rngL').value, 10);
+      document.getElementById('simTLbl').textContent = `${state.temp.toFixed(1)} °C`;
+      document.getElementById('simLLbl').textContent = state.ldr;
+
+      // Same crossing logic as ESP32
+      const ldrHigh = state.ldr > 2000;
+      if (ldrHigh !== state.lastLdrHigh) { state.lastLdrHigh = ldrHigh; state.r1 = ldrHigh; }
+      const tempHigh = state.temp > 25.0;
+      if (tempHigh !== state.lastTempHigh) { state.lastTempHigh = tempHigh; state.r2 = tempHigh; }
+      renderUI();
+    }
+
+    function downloadRange(rangeKey) {
+      if (state.mode === 'ip') {
+        const base = getApiBase();
+        window.open(`${base}/api/download?range=${rangeKey}`, '_blank');
+        return;
+      }
+      // Download filtered browser-recorded CSV in Sheets format
+      const secMap = { '1h': 3600, '1d': 86400, '1w': 604800, '1m': 2592000 };
+      const cutoff = Math.floor(Date.now() / 1000) - (secMap[rangeKey] || 3600);
+      const filtered = logs.filter(r => !r.epoch || r.epoch >= cutoff);
+      let csv = 'DateTime,Temperature_C,Humidity_Pct,LDR,Relay1,Relay2\n';
+      [...filtered].reverse().forEach(r => {
+        csv += `"${r.time}",${r.temp},${r.hum},${r.ldr},${r.r1 ? 'ON' : 'OFF'},${r.r2 ? 'ON' : 'OFF'}\n`;
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `esp32_data_${rangeKey}.csv`;
+      a.click();
+    }
+
+    function clearLogs() {
+      logs = [];
+      localStorage.removeItem(STORAGE_KEY);
+      renderAnalysisAndTable();
+      drawChart();
+    }
+
+    // Boot: auto-connect immediately if served from ESP32!
+    const hostedOnEsp = (window.location.protocol === 'http:' && window.location.hostname && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1');
+    state.espIp = hostedOnEsp ? window.location.hostname : (localStorage.getItem('esp32_ip_v3') || '');
+    document.getElementById('inpEspIp').value = state.espIp;
+    if (logs.length === 0) recordPoint();
+    else { renderAnalysisAndTable(); drawChart(); }
+    setMode(state.espIp ? 'ip' : 'sim');
   </script>
 </body>
-
 </html>
