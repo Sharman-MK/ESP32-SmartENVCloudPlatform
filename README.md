@@ -1,143 +1,72 @@
-# ESP32 Smart Environment Monitor & Multi-Cloud Controller
+# ESP32 Smart Environment Monitor, Button Override & Web Dashboard
 
-Complete Arduino firmware and Google Apps Script for an **ESP32** smart environmental monitoring and dual-relay control project using a **DHT22**, **LDR Sensor Module**, **20x4 I2C LCD**, **Dual-Channel Relay** (5V LED Lamp + 5V DC Fan), **Google Sheets Logging**, and multi-cloud integration (**Blynk IoT**, **ThingSpeak**, **Firebase Realtime Database**, and **Arduino IoT Cloud**).
+Complete ESP32 Arduino firmware and GitHub-Pages-ready web dashboard featuring **LDR (`D34`)**, **DHT22 (`D32`)**, **Push Buttons (`D27` & `D12`)**, **Dual Relays `R1` & `R2` (`D18` & `D19`)**, **SSD1306 128×64 I2C OLED (`D21`/`D22`, `U8g2lib` DisplayKit UI)**, **Direct ESP32 IP Dashboard Control**, **Firebase Public Cloud Sync**, and **Google Sheets Logging**.
 
 ---
 
 ## Project Structure
 
-- [ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) — Main non-blocking ESP32 firmware
-- [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h) — WiFi credentials, cloud API keys, pinout, and threshold settings
-- [google_apps_script/Code.gs](google_apps_script/Code.gs) — Google Apps Script Web App for Google Sheets logging
-- [index.html](index.html) — Interactive Cloud Dashboard, 20×4 LCD Hardware Twin, & Google Sheets preview (supports both offline simulation and live Firebase RTDB connection)
-- [circuit_schematic.png](circuit_schematic.png) — Printable circuit schematic diagram
+- [index.html](index.html) — Web Dashboard (Direct ESP32 IP connection + Public GitHub Pages Cloud Sync + Collected Data Log + Full Relay & Threshold Control)
+- [ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) — Main non-blocking ESP32 firmware with Port 80 HTTP REST API
+- [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h) — Wi-Fi, pins, thresholds, and cloud credentials
+- [google_apps_script/Code.gs](google_apps_script/Code.gs) — Optional Google Apps Script for Google Sheets logging
+- [circuit_schematic.png](circuit_schematic.png) — High-resolution circuit schematic diagram
 
 ---
 
-## 1. Hardware Wiring & Pinout (Matches BOM)
+## 1. Hardware Wiring & Pinout
 
 ![Circuit Schematic](circuit_schematic.png)
 
-> **Important Power Note:** Power the **Dual-Channel Relay `JD-VCC`/`VCC`**, **5V LED Lamp**, and **5V DC Fan** from your **5V Power Supply Adapter**, and connect the **5V Adapter `GND` to ESP32 `GND`** (common ground). This prevents DC fan motor current spikes from resetting the ESP32.
-
-| BOM Item | Component Pin | ESP32 / Power Connection | Notes |
+| Component | Module Pin | ESP32 / Power Connection | Control Rule / Notes |
 | :--- | :--- | :--- | :--- |
-| **2. DHT22 Module** | `VCC` / `+` | `3.3V` | Works cleanly at 3.3V logic |
-| | `DATA` / `OUT` | **`GPIO 4`** | Digital 1-Wire signal |
-| | `GND` / `-` | `GND` | Common ground |
-| **3. LDR Sensor Module** | `VCC` | `3.3V` | Keeps analog voltage within 0–3.3V |
-| | `AO` (Analog Out) | **`GPIO 34`** | **Must use ADC1** (`GPIO 32–39`) when WiFi is active |
-| | `DO` (Digital Out) | **`GPIO 35`** *(Optional)* | Optional hardware threshold pin |
-| | `GND` | `GND` | Common ground |
-| **4. 20x4 I2C LCD** | `VCC` | `5V` (`VIN` / 5V Adapter) | 20x4 backlight requires 5V for crisp contrast |
-| | `GND` | `GND` | Common ground |
-| | `SDA` | **`GPIO 21`** | ESP32 Hardware I2C SDA |
-| | `SCL` | **`GPIO 22`** | ESP32 Hardware I2C SCL |
-| **5. Dual-Channel Relay** | `VCC` | `5V` (5V Adapter) | Relay coil supply |
-| | `GND` | `GND` | Common ground with ESP32 |
-| | `IN1` (Channel 1) | **`GPIO 26`** | Controls **5V Output LED Lamp** |
-| | `IN2` (Channel 2) | **`GPIO 27`** | Controls **5V DC Fan Unit** |
-| **6. 5V LED Lamp** | `+` (Anode) | Relay Ch1 **`NO`** (`COM` -> `+5V`) | Turns ON when Relay Ch1 closes |
-| | `-` (Cathode) | `GND` (5V Adapter) | Return path |
-| **7. 5V DC Fan Unit** | `+` (Red) | Relay Ch2 **`NO`** (`COM` -> `+5V`) | Turns ON when Relay Ch2 closes |
-| | `-` (Black) | `GND` (5V Adapter) | Add a 1N4007 flyback diode across fan if bare motor |
-| **10. Optional LoRa (SX1278)** | `NSS / RST / DIO0` | `GPIO 5 / 14 / 2` | Plus SPI `SCK=18`, `MISO=19`, `MOSI=23` (`3.3V` ONLY!) |
+| **LDR Sensor Module** | `VCC` / `GND` | `3.3V` / `GND` | Analog light level (`0–100%`) |
+| | `AO` (Analog) | **`Pin D34`** (`GPIO 34`) | **ADC1** (works while Wi-Fi is active) |
+| **DHT22 Sensor** | `VCC` / `GND` | `3.3V` / `GND` | Temperature (`°C`) & Humidity (`%`) |
+| | `DATA` | **`Pin D32`** (`GPIO 32`) | Digital 1-Wire data signal |
+| **Button 1** | Leg 1 / Leg 2 | **`Pin D27`** / `GND` | **Press → Toggles R1 ON/OFF** (`INPUT_PULLUP`) |
+| **Button 2** | Leg 1 / Leg 2 | **`Pin D12`** / `GND` | **Press → Toggles R2 ON/OFF** *(No external 3.3V pull-up on D12!)* |
+| **Dual Relay Module** | `VCC` / `GND` | `5V Adapter` / `Common GND` | Active-LOW opto-isolated relay board |
+| | `IN1` (**R1**) | **`Pin D18`** (`GPIO 18`) | **Light Low (< 40%) → R1 OPEN (ON), else CLOSE (OFF)** |
+| | `IN2` (**R2**) | **`Pin D19`** (`GPIO 19`) | **Temp > 24.0 °C → R2 OPEN (ON), else CLOSE (OFF)** |
+| **SSD1306 128×64 OLED** | `VCC` / `GND` | `3.3V` / `Common GND` | DisplayKit `U8g2lib` UI (`ESPCloud` + IP + R1/R2 switches) |
+| | `SDA` / `SCL` | **`Pin D21`** / **`Pin D22`** | I2C Address `0x3C` (auto-detects `0x3C` or `0x3D`) |
+
+### Control Logic Summary
+1. **Automatic Sensor Mode (Default):**
+   - **Low Light:** If Light `< 40%` → **`R1` (`D18`) OPEN (ON)**; else **CLOSE (OFF)**.
+   - **Temperature:** If Temperature `> 24.0 °C` → **`R2` (`D19`) OPEN (ON)**; else **CLOSE (OFF)**.
+2. **Physical Button Override:**
+   - Pressing **Button 1 (`D27`)** immediately toggles **`R1` ON / OFF** (latches `R1` in Manual mode).
+   - Pressing **Button 2 (`D12`)** immediately toggles **`R2` ON / OFF** (latches `R2` in Manual mode).
+   - Holding either button for **1.5 seconds** (or clicking **Restore All to AUTO** on the dashboard) returns both relays to Automatic Sensor Mode.
 
 ---
 
-## 2. Required Arduino IDE Setup
+## 2. Connecting ESP32 to the Dashboard by IP Address
 
-1. **ESP32 Board Package:**
-   - In Arduino IDE, go to **Tools -> Board -> Boards Manager**, search **`esp32`** by *Espressif Systems*, and install it.
-   - Select **Board:** `ESP32 Dev Module`.
-   - *(Tip: If enabling multiple heavy cloud libraries simultaneously, set **Tools -> Partition Scheme** to `Huge APP (3MB No OTA / 1MB SPIFFS)`).*
-
-2. **Install Libraries (`Sketch -> Include Library -> Manage Libraries...`):**
-   - **`DHT sensor library`** by *Adafruit* (click *Install All* when prompted to include **`Adafruit Unified Sensor`**)
-   - **`LiquidCrystal I2C`** by *Frank de Brabander*
-   - **`Blynk`** by *Volodymyr Shymanskyy* *(required when `ENABLE_BLYNK` is `1`)*
-   - *(Optional)* **`ArduinoIoTCloud`** by *Arduino* *(only needed if you set `ENABLE_ARDUINO_CLOUD` to `1`)*
-   - *(Optional)* **`LoRa`** by *Sandeep Mistry* *(only needed if you set `ENABLE_LORA_FALLBACK` to `1`)*
-   - **Google Sheets**, **ThingSpeak**, and **Firebase** use ESP32's built-in `HTTPClient` and `WiFiClientSecure` — **zero extra libraries needed!**
+1. Open [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h) and enter your `WIFI_SSID` and `WIFI_PASSWORD`.
+2. In Arduino IDE, install **`DHT sensor library`** (Adafruit) and **`U8g2`** (by *oliver*), then upload [ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) to your ESP32.
+3. Once connected to Wi-Fi, your ESP32 displays its IP address directly in the **top-right corner of the OLED (`ESPCloud  192.168.x.x`)** (and on OLED Screen 1 — type `1` in Serial Monitor or click **Flip Screen (0 / 1)** on the dashboard).
+4. Open [index.html](index.html), type that IP into **Direct ESP32 IP Connection**, and click **Connect IP**:
+   - Live sensor readings and on-board ESP32 history stream directly from `http://<ESP32_IP>/api/status`.
+   - Every sample and relay event is automatically collected and stored inside the dashboard (**Collected Data Log** tab, with `.CSV` & `.JSON` export).
+   - Clicking **Toggle R1**, **Toggle R2**, **Restore All to AUTO**, or **Apply Thresholds** controls the ESP32 instantaneously via `http://<ESP32_IP>/api/control`.
 
 ---
 
-## 3. Cloud & Google Sheets Configuration
+## 3. Hosting on GitHub Pages So Anyone Can See Your Data & Control It
 
-Open [config.h](ESP32_SmartEnv_Cloud/config.h) and fill in `WIFI_SSID` and `WIFI_PASSWORD`, plus whichever cloud credentials you want active (any credential left as `"YOUR_..."` is automatically skipped without errors).
+Because a local Wi-Fi IP (`192.168.x.x`) is only reachable inside your own router's Wi-Fi network (and `https://*.github.io` blocks unencrypted `http://` mixed content unless explicitly allowed in browser Site Settings), [index.html](index.html) and [ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) include a built-in **Public HTTPS Cloud Bridge** via **Firebase Realtime Database**:
 
-### A. Google Sheets Logging Setup
-1. Create a new Google Sheet in Google Drive.
-2. Go to **Extensions -> Apps Script**.
-3. Replace the default code with the contents of [google_apps_script/Code.gs](google_apps_script/Code.gs) and press **Ctrl+S**.
-4. In the top toolbar dropdown, select **`testLocalAppend`** and click **Run**:
-   - Approve the Google permissions prompt (*Advanced -> Go to project (unsafe) -> Allow*).
-   - Check your Google Sheet — you will see a formatted green header row and one sample log row!
-5. Click **Deploy -> New deployment**:
-   - **Select type:** `Web app`
-   - **Execute as:** `Me`
-   - **Who has access:** **`Anyone`** *(critical so the ESP32 can send data without browser login)*
-6. Copy the **Web app URL** (ending in `/exec`) and paste it into `GOOGLE_SCRIPT_URL` in `config.h`.
-
-### B. Blynk IoT Setup (Live Gauges + Relay Override Switches)
-1. Go to `https://blynk.cloud` -> **Developer Zone -> My Templates -> + New Template** (Hardware: `ESP32`, Connection: `WiFi`).
-2. Open the **Datastreams** tab and create these **Virtual Pins**:
-   - **`V0`** — Name: `Temperature`, Type: `Double`, Min: `0`, Max: `60`, Units: `°C`
-   - **`V1`** — Name: `Humidity`, Type: `Double`, Min: `0`, Max: `100`, Units: `%`
-   - **`V2`** — Name: `Light Level`, Type: `Integer`, Min: `0`, Max: `100`, Units: `%`
-   - **`V3`** — Name: `Auto Mode`, Type: `Integer`, Min: `0`, Max: `1`
-   - **`V4`** — Name: `LED Lamp`, Type: `Integer`, Min: `0`, Max: `1`
-   - **`V5`** — Name: `DC Fan`, Type: `Integer`, Min: `0`, Max: `1`
-   - **`V6`** — Name: `Light Status`, Type: `String`
-3. Add Gauges (`V0`, `V1`, `V2`), Label (`V6`), and Switch widgets (`V3`, `V4`, `V5`) to your Web Dashboard and Mobile App.
-4. Create a **New Device** from that template and copy `BLYNK_TEMPLATE_ID`, `BLYNK_TEMPLATE_NAME`, and `BLYNK_AUTH_TOKEN` into `config.h`.
-
-### C. ThingSpeak Setup
-1. Create a channel at `https://thingspeak.com` and enable **Fields 1 to 6**:
-   - **Field 1:** Temperature (°C)
-   - **Field 2:** Humidity (%)
-   - **Field 3:** Light (%)
-   - **Field 4:** LED Lamp State (0/1)
-   - **Field 5:** DC Fan State (0/1)
-   - **Field 6:** Auto Mode (0/1)
-2. Copy the **Write API Key** from the *API Keys* tab into `THINGSPEAK_WRITE_API_KEY` in `config.h`.
-
-### D. Firebase Realtime Database Setup
-1. In Firebase Console (`https://console.firebase.google.com`), create a **Realtime Database**.
-2. Copy your database URL (e.g., `https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app`) into `FIREBASE_DATABASE_URL` in `config.h`.
-3. If using authenticated rules, paste your Database Secret (*Project Settings -> Service accounts -> Database secrets*) into `FIREBASE_DATABASE_SECRET` (or leave `""` in Test Mode).
-4. Live readings appear under `/smart_env/telemetry`, and editing `/smart_env/control` (`{"autoMode": false, "lamp": true, "fan": false}`) remotely controls the relays!
-
-### E. Arduino IoT Cloud Setup
-1. Create an ESP32 Third-Party Device in `https://app.arduino.cc` and save the **Device ID** and **Secret Key** into `ARDUINO_DEVICE_LOGIN_NAME` and `ARDUINO_DEVICE_SECRET_KEY` in `config.h`.
-2. Create a Thing with 6 variables matching exact names:
-   - `cloudTemperature` (`float`, Read Only)
-   - `cloudHumidity` (`float`, Read Only)
-   - `cloudLightPercent` (`int`, Read Only)
-   - `cloudAutoMode` (`bool`, Read & Write)
-   - `cloudLampSwitch` (`bool`, Read & Write)
-   - `cloudFanSwitch` (`bool`, Read & Write)
-3. Set `#define ENABLE_ARDUINO_CLOUD 1` in `config.h`.
-
----
-
-## 4. 20x4 LCD Display & Serial Monitor Testing
-
-### Live 20x4 LCD Layout
-```text
-+--------------------+
-|T:28.5°C  H:65.2%   |  <- Row 0: DHT22 Temp & Humidity
-|Light: 32% (DARK)   |  <- Row 1: LDR Light % & Condition
-|Lamp:ON   Fan:OFF   |  <- Row 2: Relay Ch1 (Lamp) & Ch2 (Fan)
-|Mode:AUTO Cloud:OK  |  <- Row 3: Control Mode & Live Sync Status
-+--------------------+
-```
-
-### Interactive Serial Monitor Commands (`115200` baud)
-Test relays and Google Sheets logging immediately during lab demos:
-- `A` — Switch to **Automatic Sensor Mode**
-- `M` — Switch to **Manual Override Mode**
-- `L1` / `L0` — Turn **LED Lamp ON / OFF** (auto-engages Manual Override)
-- `F1` / `F0` — Turn **DC Fan ON / OFF** (auto-engages Manual Override)
-- `G` — Force an **immediate Google Sheets log** without waiting for the timer
-- `S` — Print full sensor, relay, and WiFi status summary
+1. **Create a Free Firebase Realtime Database (2 minutes):**
+   - Go to `https://console.firebase.google.com` → **Create project** → **Build → Realtime Database → Create Database** (choose *Start in test mode* for quick testing).
+   - Copy your database URL (e.g. `https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app`).
+2. **Link Both ESP32 and `index.html`:**
+   - Paste that URL into `FIREBASE_DATABASE_URL` in [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h#L38) and upload to your ESP32.
+   - Open [index.html](index.html), find `PUBLIC_DEFAULT_CONFIG` near the top of the `<script>` section, and paste the same URL into `firebaseUrl: "https://..."`.
+3. **Publish to GitHub Pages:**
+   - Push this folder (`index.html`, `circuit_schematic.png`, `README.md`, and `ESP32_SmartEnv_Cloud/`) to a GitHub repository.
+   - On GitHub, go to **Settings → Pages → Build and deployment → Branch: `main` (`/root`) → Save**.
+   - Share your `https://<your-username>.github.io/<repo-name>/` link! Anyone opening it on any phone or laptop anywhere in the world will see your live ESP32 data, your ESP32's IP, your collected data history chart/table, and can toggle `R1`/`R2` remotely.
+   - *(Bonus)* You can also click **⬇ Save data_snapshot.json** in the dashboard's **Collected Data Log** tab and commit `data_snapshot.json` to your GitHub repo so historical run logs always display even when your ESP32 is powered off!
