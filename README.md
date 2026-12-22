@@ -1,72 +1,81 @@
-# ESP32 Smart Environment Monitor, Button Override & Web Dashboard
+# ESP32 Smart Environment Monitor, OLED, Web Dashboard & Telegram Bot
 
-Complete ESP32 Arduino firmware and GitHub-Pages-ready web dashboard featuring **LDR (`D34`)**, **DHT22 (`D32`)**, **Push Buttons (`D27` & `D12`)**, **Dual Relays `R1` & `R2` (`D18` & `D19`)**, **SSD1306 128×64 I2C OLED (`D21`/`D22`, `U8g2lib` DisplayKit UI)**, **Direct ESP32 IP Dashboard Control**, **Firebase Public Cloud Sync**, and **Google Sheets Logging**.
+Complete ESP32 project with **LDR (`Pin 36`)**, **DHT22 (`Pin 32`)**, **Push Buttons (`Pin 16` & `Pin 17`)**, **Dual Relays (`Pin 13` & `Pin 12`)**, **SSD1306 128×64 I2C OLED (`SDA=21`, `SCL=22`)**, **Embedded Web Dashboard (`index.html` hosted on the ESP32)**, **WiFiManager (works on any Wi-Fi)**, and a **Telegram Bot** with live graphs and CSV/Sheets downloads.
 
 ---
 
 ## Project Structure
 
-- [index.html](index.html) — Web Dashboard (Direct ESP32 IP connection + Public GitHub Pages Cloud Sync + Collected Data Log + Full Relay & Threshold Control)
-- [ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) — Main non-blocking ESP32 firmware with Port 80 HTTP REST API
-- [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h) — Wi-Fi, pins, thresholds, and cloud credentials
-- [google_apps_script/Code.gs](google_apps_script/Code.gs) — Optional Google Apps Script for Google Sheets logging
-- [circuit_schematic.png](circuit_schematic.png) — High-resolution circuit schematic diagram
+- [ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) — Main ESP32 sketch (sensors, interrupt buttons, OLED, `WiFiManager`, LittleFS logger, HTTP server, and Telegram Bot)
+- [ESP32_SmartEnv_Cloud/web_ui.h](ESP32_SmartEnv_Cloud/web_ui.h) — `PROGMEM`-embedded copy of `index.html` served directly by the ESP32 at `http://<ESP32_IP>/`
+- [index.html](index.html) — Live web dashboard (real-time telemetry, statistical analysis, OLED mirror, `Button R1` / `Button R2` controls, and CSV download)
 
 ---
 
 ## 1. Hardware Wiring & Pinout
 
-![Circuit Schematic](circuit_schematic.png)
-
-| Component | Module Pin | ESP32 / Power Connection | Control Rule / Notes |
+| Component | Module Pin | ESP32 Pin | Notes / Control Rule |
 | :--- | :--- | :--- | :--- |
-| **LDR Sensor Module** | `VCC` / `GND` | `3.3V` / `GND` | Analog light level (`0–100%`) |
-| | `AO` (Analog) | **`Pin D34`** (`GPIO 34`) | **ADC1** (works while Wi-Fi is active) |
+| **LDR Sensor Module** | `VCC` / `GND` | `3.3V` / `GND` | Analog light reading (`0–4095`) |
+| | `AO` | **`Pin 36`** (`VP`) | **LDR > 2000 → Relay 1 ON**, **≤ 2000 → Relay 1 OFF** |
 | **DHT22 Sensor** | `VCC` / `GND` | `3.3V` / `GND` | Temperature (`°C`) & Humidity (`%`) |
-| | `DATA` | **`Pin D32`** (`GPIO 32`) | Digital 1-Wire data signal |
-| **Button 1** | Leg 1 / Leg 2 | **`Pin D27`** / `GND` | **Press → Toggles R1 ON/OFF** (`INPUT_PULLUP`) |
-| **Button 2** | Leg 1 / Leg 2 | **`Pin D12`** / `GND` | **Press → Toggles R2 ON/OFF** *(No external 3.3V pull-up on D12!)* |
-| **Dual Relay Module** | `VCC` / `GND` | `5V Adapter` / `Common GND` | Active-LOW opto-isolated relay board |
-| | `IN1` (**R1**) | **`Pin D18`** (`GPIO 18`) | **Light Low (< 40%) → R1 OPEN (ON), else CLOSE (OFF)** |
-| | `IN2` (**R2**) | **`Pin D19`** (`GPIO 19`) | **Temp > 24.0 °C → R2 OPEN (ON), else CLOSE (OFF)** |
-| **SSD1306 128×64 OLED** | `VCC` / `GND` | `3.3V` / `Common GND` | DisplayKit `U8g2lib` UI (`ESPCloud` + IP + R1/R2 switches) |
-| | `SDA` / `SCL` | **`Pin D21`** / **`Pin D22`** | I2C Address `0x3C` (auto-detects `0x3C` or `0x3D`) |
+| | `DATA` / `OUT` | **`Pin 32`** | **Temp > 25.0 °C → Relay 2 ON**, **≤ 25.0 °C → Relay 2 OFF** *(Note: `GPIO 34` is input-only on ESP32, so `Pin 32` is used)* |
+| **Button 1** | Diagonal legs | **`Pin 16`** / `GND` | Hardware interrupt (`INPUT_PULLUP`) — toggles **Relay 1 ON/OFF** anytime |
+| **Button 2** | Diagonal legs | **`Pin 17`** / `GND` | Hardware interrupt (`INPUT_PULLUP`) — toggles **Relay 2 ON/OFF** anytime |
+| **Dual Relay Module** | `VCC` / `GND` | `5V` / `GND` | Active-LOW (`LOW` = ON, `HIGH` = OFF) |
+| | `IN1` (**R1**) | **`Pin 13`** | Controlled by LDR, Button 1, Dashboard `Button R1`, and Telegram `/Relay 1` |
+| | `IN2` (**R2**) | **`Pin 12`** | Controlled by DHT22 Temp, Button 2, Dashboard `Button R2`, and Telegram `/Relay 2` |
+| **SSD1306 128×64 OLED** | `VCC` / `GND` | `3.3V` / `GND` | `U8g2lib` (`0x3C`) |
+| | `SDA` / `SCL` | **`Pin 21`** / **`Pin 22`** | Displays ESP32 IP, Temp, Humidity, LDR, and `R1`/`R2` status |
 
-### Control Logic Summary
-1. **Automatic Sensor Mode (Default):**
-   - **Low Light:** If Light `< 40%` → **`R1` (`D18`) OPEN (ON)**; else **CLOSE (OFF)**.
-   - **Temperature:** If Temperature `> 24.0 °C` → **`R2` (`D19`) OPEN (ON)**; else **CLOSE (OFF)**.
-2. **Physical Button Override:**
-   - Pressing **Button 1 (`D27`)** immediately toggles **`R1` ON / OFF** (latches `R1` in Manual mode).
-   - Pressing **Button 2 (`D12`)** immediately toggles **`R2` ON / OFF** (latches `R2` in Manual mode).
-   - Holding either button for **1.5 seconds** (or clicking **Restore All to AUTO** on the dashboard) returns both relays to Automatic Sensor Mode.
+### Hybrid Auto + Manual Control
+- **Auto + Manual Together:** Sensor rules (`LDR > 2000`, `Temp > 25.0 °C`) trigger on **threshold crossings**, so pressing **Button 1 (`16`)**, **Button 2 (`17`)**, Dashboard **Button R1/R2**, or Telegram **`/Relay 1` / `/Relay 2`** toggles a relay immediately without locking out future automatic sensor changes.
 
 ---
 
-## 2. Connecting ESP32 to the Dashboard by IP Address
+## 2. Arduino IDE Setup & Upload
 
-1. Open [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h) and enter your `WIFI_SSID` and `WIFI_PASSWORD`.
-2. In Arduino IDE, install **`DHT sensor library`** (Adafruit) and **`U8g2`** (by *oliver*), then upload [ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) to your ESP32.
-3. Once connected to Wi-Fi, your ESP32 displays its IP address directly in the **top-right corner of the OLED (`ESPCloud  192.168.x.x`)** (and on OLED Screen 1 — type `1` in Serial Monitor or click **Flip Screen (0 / 1)** on the dashboard).
-4. Open [index.html](index.html), type that IP into **Direct ESP32 IP Connection**, and click **Connect IP**:
-   - Live sensor readings and on-board ESP32 history stream directly from `http://<ESP32_IP>/api/status`.
-   - Every sample and relay event is automatically collected and stored inside the dashboard (**Collected Data Log** tab, with `.CSV` & `.JSON` export).
-   - Clicking **Toggle R1**, **Toggle R2**, **Restore All to AUTO**, or **Apply Thresholds** controls the ESP32 instantaneously via `http://<ESP32_IP>/api/control`.
+1. **Install Required Libraries** (`Sketch → Include Library → Manage Libraries...`):
+   - **`WiFiManager`** by *tzapu*
+   - **`U8g2`** by *oliver*
+   - **`DHT sensor library`** by *Adafruit* (install `Adafruit Unified Sensor` when prompted)
+2. **Board Settings:**
+   - **Board:** `ESP32 Dev Module`
+   - **Partition Scheme:** **`Huge APP (3MB No OTA / 1MB SPIFFS)`** *(recommended for `WiFiManager` + `LittleFS` + `WebServer` + HTTPS)*
+3. Open [ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) and click **Upload**.
 
 ---
 
-## 3. Hosting on GitHub Pages So Anyone Can See Your Data & Control It
+## 3. Connecting to Any Wi-Fi (`WiFiManager`)
 
-Because a local Wi-Fi IP (`192.168.x.x`) is only reachable inside your own router's Wi-Fi network (and `https://*.github.io` blocks unencrypted `http://` mixed content unless explicitly allowed in browser Site Settings), [index.html](index.html) and [ESP32_SmartEnv_Cloud.ino](ESP32_SmartEnv_Cloud/ESP32_SmartEnv_Cloud.ino) include a built-in **Public HTTPS Cloud Bridge** via **Firebase Realtime Database**:
+1. On first boot (or when moving to a new Wi-Fi network), the ESP32 creates a Wi-Fi hotspot named **`ESP32-Monitor`** (shown on the OLED).
+2. Connect to **`ESP32-Monitor`** from your phone or laptop, select your Wi-Fi network, and enter the password.
+3. Once connected, the ESP32 displays its **IP address** in the top-right corner of the OLED and syncs NTP time (`UTC+8`) for data logging.
 
-1. **Create a Free Firebase Realtime Database (2 minutes):**
-   - Go to `https://console.firebase.google.com` → **Create project** → **Build → Realtime Database → Create Database** (choose *Start in test mode* for quick testing).
-   - Copy your database URL (e.g. `https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app`).
-2. **Link Both ESP32 and `index.html`:**
-   - Paste that URL into `FIREBASE_DATABASE_URL` in [ESP32_SmartEnv_Cloud/config.h](ESP32_SmartEnv_Cloud/config.h#L38) and upload to your ESP32.
-   - Open [index.html](index.html), find `PUBLIC_DEFAULT_CONFIG` near the top of the `<script>` section, and paste the same URL into `firebaseUrl: "https://..."`.
-3. **Publish to GitHub Pages:**
-   - Push this folder (`index.html`, `circuit_schematic.png`, `README.md`, and `ESP32_SmartEnv_Cloud/`) to a GitHub repository.
-   - On GitHub, go to **Settings → Pages → Build and deployment → Branch: `main` (`/root`) → Save**.
-   - Share your `https://<your-username>.github.io/<repo-name>/` link! Anyone opening it on any phone or laptop anywhere in the world will see your live ESP32 data, your ESP32's IP, your collected data history chart/table, and can toggle `R1`/`R2` remotely.
-   - *(Bonus)* You can also click **⬇ Save data_snapshot.json** in the dashboard's **Collected Data Log** tab and commit `data_snapshot.json` to your GitHub repo so historical run logs always display even when your ESP32 is powered off!
+---
+
+## 4. Telegram Bot Commands
+
+Anyone with access to your Telegram bot can view live data, control relays, and download logs from anywhere:
+
+- **`/live`** — Sends a real-time QuickChart line graph (`Temp` & `LDR`) with live sensor/relay values and updates the message automatically every 5 seconds for 60 seconds (with **Extend Live** / **Stop** buttons).
+- **`/view`** — Replies with the direct `http://<ESP32_IP>/` link to open the embedded `index.html` dashboard.
+- **`/Relay 1`** *(also `/relay1`, `/r1`)* — Toggles **Relay 1 (`Pin 13`)** ON/OFF.
+- **`/Relay 2`** *(also `/relay2`, `/r2`)* — Toggles **Relay 2 (`Pin 12`)** ON/OFF.
+- **`/download`** — Prompts you to choose **Past 1 Hour**, **Past 1 Day**, **Past 1 Week**, or **Past 1 Month**, then sends the filtered `.csv` file (Google Sheets / Excel format) from ESP32 **LittleFS** (`/logs.csv`).
+
+---
+
+## 5. Embedded Web Dashboard (`index.html`)
+
+- Open `http://<ESP32_IP>/` in your browser (or open [index.html](index.html) locally and enter the ESP32 IP).
+- Displays live **Temperature**, **Humidity**, **LDR**, **OLED Mirror**, **Live Statistical Analysis** (Temp Min/Max, Temp Avg, LDR Avg, R1/R2 ON Duty %), **Button R1** / **Button R2** controls, real-time trend chart, and **1 Hour / 1 Day / 1 Week / 1 Month** Sheets CSV downloads.
+
+---
+
+## 6. Troubleshooting Serial Monitor (`115200` baud)
+
+The ESP32 prints live status every second:
+`LDR:2450 | T:26.2C | Btn1(16):1 | Btn2(17):1 | R1:ON | R2:ON`
+- **Buttons:** Idle must read `1`, and pressing must drop to `0`. If stuck at `0`, rotate the 4-pin tactile button 90° (use diagonal legs). If stuck at `1`, verify the other leg goes to `GND` (not `3.3V`). *(If using an ESP32-WROVER with PSRAM on `16/17`, move buttons to `25/26` or `27/14`.)*
+- **DHT22:** Verify the data pin is wired to **`Pin 32`** (not `34`).
