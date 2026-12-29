@@ -534,30 +534,103 @@
       font-size: 13px;
     }
 
-    /* Simulator Panel */
-    .sim-panel {
-      margin-top: 14px;
-      padding-top: 13px;
-      border-top: 1px solid var(--border);
+    /* Inbuilt Serial Monitor */
+    .serial-box {
+      margin-top: 12px;
+      background: rgba(6, 11, 22, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 12px;
     }
 
-    .sim-row {
-      margin-bottom: 9px;
-    }
-
-    .sim-row label {
+    .serial-head {
       display: flex;
       justify-content: space-between;
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-bottom: 3px;
-      font-weight: 600;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #e2e8f0;
     }
 
-    .sim-row input[type="range"] {
-      width: 100%;
-      accent-color: var(--primary);
+    .serial-log {
+      background: #040812;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 8px;
+      padding: 8px 10px;
+      height: 150px;
+      overflow-y: auto;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 11.8px;
+      line-height: 1.5;
+      color: #94a3b8;
+    }
+
+    .serial-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .serial-line.cmd {
+      color: #38bdf8;
+      font-weight: 700;
+    }
+
+    .serial-line.resp {
+      color: #34d399;
+      font-weight: 700;
+    }
+
+    .serial-line.err {
+      color: #fda4af;
+    }
+
+    .serial-input-row {
+      display: flex;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .serial-input-row input {
+      flex: 1;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      color: #f8fafc;
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .serial-input-row input:focus {
+      border-color: var(--accent);
+    }
+
+    .serial-hints {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      margin-top: 7px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .serial-hints code {
+      background: rgba(56, 189, 248, 0.11);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      color: #7dd3fc;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: Consolas, monospace;
       cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .serial-hints code:hover {
+      background: rgba(56, 189, 248, 0.24);
     }
 
     /* Realistic 0.96" SSD1306 128x64 I2C OLED Module (DisplayKit U8g2) */
@@ -846,8 +919,7 @@
         </div>
         <div class="mode-seg">
           <button id="btnModeIp" onclick="setMode('ip')">🔌 ESP32 IP</button>
-          <button id="btnModeCloud" onclick="setMode('blynk')">☁️ Blynk Cloud</button>
-          <button id="btnModeSim" class="active" onclick="setMode('sim')">⚡ Simulator</button>
+          <button id="btnModeCloud" class="active" onclick="setMode('blynk')">☁️ Blynk Cloud</button>
         </div>
       </div>
     </div>
@@ -1023,33 +1095,44 @@
           <!-- Live Threshold Controls -->
           <div class="thresh-bar">
             <div>
-              <label for="inpLightThresh">LDR R1 Threshold (% / 4095)</label>
-              <input type="number" id="inpLightThresh" min="1" max="99" step="1" value="49" />
+              <label for="inpLightThresh">LDR R1 Threshold (% or 0–4095)</label>
+              <input type="number" id="inpLightThresh" min="1" max="4095" step="1" value="2000" />
             </div>
             <div>
               <label for="inpTempThresh">Temp R2 Threshold (°C)</label>
-              <input type="number" id="inpTempThresh" min="10" max="55" step="0.5" value="25.0" />
+              <input type="number" id="inpTempThresh" min="0" max="80" step="0.5" value="25.0" />
             </div>
             <button class="btn btn-outline" onclick="applyThresholds()">Apply Thresholds</button>
           </div>
 
-          <!-- Simulator Sliders (Active in Simulator Mode) -->
-          <div class="sim-panel" id="simSlidersBox">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <span style="font-size:12.5px;font-weight:700;color:#93c5fd;">🧪 Simulator Sensor Inputs (Test Rules
-                Offline)</span>
+          <!-- Inbuilt Serial Monitor (Set Thresholds Manually via Serial Commands) -->
+          <div class="serial-box">
+            <div class="serial-head">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <span>🖥️ Inbuilt Serial Monitor</span>
+                <span class="pin-tag">115200 baud</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="checkbox" id="chkSerialScroll" checked style="accent-color:#38bdf8;" /> Auto-scroll
+                </label>
+                <button class="btn btn-outline" style="padding:3px 8px;font-size:11px;" onclick="clearSerialMonitor()">Clear</button>
+              </div>
             </div>
-            <div class="sim-row">
-              <label><span>LDR Light Level (Pin 36)</span><span id="lblSimLight">54 % (Raw 2211)</span></label>
-              <input type="range" id="rngLight" min="0" max="100" step="1" value="54" oninput="onSimInput()" />
+            <div class="serial-log" id="serialMonitorLog"></div>
+            <div class="serial-input-row">
+              <input type="text" id="inpSerialCmd"
+                placeholder="Set threshold: LDR 2500  or  TEMP 26.5  or  SET 2500 26.5"
+                onkeydown="if(event.key==='Enter') sendSerialCommand()" />
+              <button class="btn" onclick="sendSerialCommand()">Send</button>
             </div>
-            <div class="sim-row">
-              <label><span>DHT22 Temperature (Pin 32)</span><span id="lblSimTemp">25.4 °C</span></label>
-              <input type="range" id="rngTemp" min="16" max="38" step="0.1" value="25.4" oninput="onSimInput()" />
-            </div>
-            <div class="sim-row">
-              <label><span>DHT22 Humidity (Pin 32)</span><span id="lblSimHum">66.2 %</span></label>
-              <input type="range" id="rngHum" min="25" max="98" step="0.2" value="66.2" oninput="onSimInput()" />
+            <div class="serial-hints">
+              <span>Commands:</span>
+              <code onclick="fillSerialCmd('LDR 2000')">LDR 2000</code>
+              <code onclick="fillSerialCmd('LDR 2500')">LDR 2500</code>
+              <code onclick="fillSerialCmd('TEMP 25.0')">TEMP 25.0</code>
+              <code onclick="fillSerialCmd('TEMP 28.0')">TEMP 28.0</code>
+              <code onclick="fillSerialCmd('STATUS')">STATUS</code>
             </div>
           </div>
         </div>
@@ -1267,7 +1350,7 @@
     const STORAGE_KEY_CFG = 'esp32_home_auto_conn_cfg_v4';
 
     const state = {
-      mode: 'sim',      // 'ip' | 'blynk' | 'sim'
+      mode: 'blynk',    // 'ip' | 'blynk'
       espIp: '192.168.4.1',
       blynkToken: 'GCpqNk8PODnfv9sGSPTZPqlu3Z2djQCD',
       blynkHost: 'sgp1.blynk.cloud',
@@ -1281,12 +1364,12 @@
       dhtValid: true,
       lightPct: 54,
       ldrRaw: 2211,
-      r1On: true,
-      r2On: true,
-      lastSimLdrHigh: true,
-      lastSimTempHigh: true,
+      r1On: false,
+      r2On: false,
       tempThreshold: 25.0,
       lightThreshold: 49,
+      ldrThresholdRaw: 2000,
+      lastSerialSeq: 0,
       btn1Count: 0,
       btn2Count: 0,
       oledScreen: 0,
@@ -1510,30 +1593,6 @@
     }
 
     // ========================================================================
-    // THRESHOLD-CROSSING SENSOR CONTROL (AUTO + MANUAL WORK TOGETHER!)
-    //   1. LDR > ldrThreshold (2000 / 49%) -> R1 ON, below -> R1 OFF
-    //   2. Temp > tempThreshold (25.0°C)   -> R2 ON, below -> R2 OFF
-    // ========================================================================
-    function evaluateLocalAutoRules(forceInit = false) {
-      const prevR1 = state.r1On;
-      const prevR2 = state.r2On;
-      const ldrHigh = state.lightPct > state.lightThreshold;
-      const tempHigh = state.tempC > state.tempThreshold;
-
-      if (forceInit || ldrHigh !== state.lastSimLdrHigh) {
-        state.lastSimLdrHigh = ldrHigh;
-        state.r1On = ldrHigh;
-      }
-      if (forceInit || tempHigh !== state.lastSimTempHigh) {
-        state.lastSimTempHigh = tempHigh;
-        state.r2On = tempHigh;
-      }
-
-      if (!forceInit && (state.r1On !== prevR1 || state.r2On !== prevR2)) {
-        appendCollectedLog('Auto Threshold');
-      }
-    }
-
     // ========================================================================
     // COLLECTED DATA ENGINE (STORED INSIDE DASHBOARD + SYNCED WITH ESP32)
     // ========================================================================
@@ -1554,9 +1613,7 @@
       const entry = customSample || {
         seq: ++localSeqCounter,
         timestamp: formatNow(),
-        source: state.mode === 'ip' ? (state.espIp || 'ESP32-IP')
-          : state.mode === 'blynk' ? 'Blynk Cloud'
-            : 'Simulator',
+        source: state.mode === 'ip' ? (state.espIp || 'ESP32-IP') : 'Blynk Cloud',
         tempC: Number(state.tempC.toFixed(1)),
         humPct: Number(state.humPct.toFixed(1)),
         lightPct: state.lightPct,
@@ -1723,25 +1780,20 @@
     }
 
     function setMode(newMode) {
+      if (newMode !== 'ip' && newMode !== 'blynk') newMode = 'blynk';
       state.mode = newMode;
       if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
 
       document.getElementById('btnModeIp').classList.toggle('active', newMode === 'ip');
       document.getElementById('btnModeCloud').classList.toggle('active', newMode === 'blynk');
-      document.getElementById('btnModeSim').classList.toggle('active', newMode === 'sim');
-      document.getElementById('simSlidersBox').style.display = (newMode === 'sim') ? 'block' : 'none';
       document.getElementById('httpsMixedWarn').style.display = 'none';
 
       if (newMode === 'ip') {
         if (state.espIp) startEspIpPolling();
         else setConnectionStatus('Enter your ESP32 IP below and click Connect IP', 'warn');
-      } else if (newMode === 'blynk') {
+      } else {
         if (state.blynkToken) startBlynkPolling();
         else setConnectionStatus('Enter your Blynk Auth Token below', 'warn');
-      } else {
-        state.connected = false;
-        state.blynkOnline = false;
-        setConnectionStatus('Interactive Simulator Active (1s Live)', 'ok');
       }
       saveConnConfig();
       renderUI();
@@ -1851,6 +1903,9 @@
 
         state.connected = true;
         appendCollectedLog('1s Blynk');
+        appendSerialLine(
+          `LDR:${state.ldrRaw} | T:${state.tempC.toFixed(1)}C | H:${Math.round(state.humPct)}% | R1:${state.r1On ? 'ON' : 'OFF'} | R2:${state.r2On ? 'ON' : 'OFF'}`
+        );
         renderUI();
         setConnectionStatus(
           hwOnline
@@ -1870,6 +1925,135 @@
       state.pollTimer = setInterval(pollBlynkOnce, 1000);
     }
 
+    function syncThresholdInputs() {
+      const inpL = document.getElementById('inpLightThresh');
+      const inpT = document.getElementById('inpTempThresh');
+      if (inpL && document.activeElement !== inpL) inpL.value = state.ldrThresholdRaw;
+      if (inpT && document.activeElement !== inpT) inpT.value = state.tempThreshold.toFixed(1);
+    }
+
+    function appendSerialLine(text, kind = '') {
+      const box = document.getElementById('serialMonitorLog');
+      if (!box || !text) return;
+      const row = document.createElement('div');
+      row.className = 'serial-line' + (kind ? ` ${kind}` : '');
+      const now = new Date();
+      const ts = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+      row.textContent = `[${ts}] ${text}`;
+      box.appendChild(row);
+      while (box.childNodes.length > 160) box.removeChild(box.firstChild);
+      const autoChk = document.getElementById('chkSerialScroll');
+      if (!autoChk || autoChk.checked) box.scrollTop = box.scrollHeight;
+    }
+
+    function clearSerialMonitor() {
+      const box = document.getElementById('serialMonitorLog');
+      if (box) box.innerHTML = '';
+      appendSerialLine('[Serial] Monitor cleared. Type LDR <0-4095> or TEMP <C>', 'resp');
+    }
+
+    function fillSerialCmd(example) {
+      const inp = document.getElementById('inpSerialCmd');
+      if (!inp) return;
+      inp.value = example;
+      inp.focus();
+    }
+
+    function executeLocalSerialCommand(raw) {
+      const clean = raw.trim();
+      if (!clean) return;
+      const tokens = clean.replace(/[=:,]/g, ' ').trim().split(/\s+/);
+      const cmd0 = (tokens[0] || '').toUpperCase();
+
+      if (['HELP', '?', 'STATUS', 'THRESH'].includes(cmd0)) {
+        appendSerialLine(
+          `[Serial] Thresholds -> LDR:${state.ldrThresholdRaw} (${state.lightThreshold}%) | TEMP:${state.tempThreshold.toFixed(1)}C | Use: LDR <0-4095> or TEMP <C>`,
+          'resp'
+        );
+        return;
+      }
+
+      let ldrSet = false, tempSet = false;
+      if (cmd0 === 'SET' && tokens.length >= 3) {
+        const lv = parseInt(tokens[1], 10);
+        const tv = parseFloat(tokens[2]);
+        if (!isNaN(lv)) {
+          state.ldrThresholdRaw = Math.min(4095, Math.max(0, lv));
+          state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
+          ldrSet = true;
+        }
+        if (!isNaN(tv)) {
+          state.tempThreshold = Math.min(80, Math.max(0, tv));
+          tempSet = true;
+        }
+      } else {
+        for (let i = 0; i + 1 < tokens.length; i++) {
+          const k = tokens[i].toUpperCase();
+          const v = tokens[i + 1];
+          if (k === 'LDR' || k === 'L' || k === 'LIGHT') {
+            const num = parseInt(v, 10);
+            if (!isNaN(num)) {
+              if (v.endsWith('%')) {
+                state.lightThreshold = Math.min(100, Math.max(0, num));
+                state.ldrThresholdRaw = Math.round((state.lightThreshold / 100) * 4095);
+              } else {
+                state.ldrThresholdRaw = Math.min(4095, Math.max(0, num));
+                state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
+              }
+              ldrSet = true;
+            }
+            i++;
+          } else if (k === 'TEMP' || k === 'T') {
+            const tv = parseFloat(v);
+            if (!isNaN(tv)) {
+              state.tempThreshold = Math.min(80, Math.max(0, tv));
+              tempSet = true;
+            }
+            i++;
+          }
+        }
+      }
+
+      if (ldrSet || tempSet) {
+        if (ldrSet) state.r1On = state.ldrRaw > state.ldrThresholdRaw;
+        if (tempSet) state.r2On = state.tempC > state.tempThreshold;
+        syncThresholdInputs();
+        appendCollectedLog('Serial Threshold');
+        renderUI();
+
+        const parts = [];
+        if (ldrSet) parts.push(`LDR Threshold=${state.ldrThresholdRaw} (${state.lightThreshold}%), R1:${state.r1On ? 'ON' : 'OFF'}`);
+        if (tempSet) parts.push(`Temp Threshold=${state.tempThreshold.toFixed(1)}C, R2:${state.r2On ? 'ON' : 'OFF'}`);
+        appendSerialLine(`[Serial] Updated -> ${parts.join(' | ')}`, 'resp');
+        return;
+      }
+
+      appendSerialLine(`[Serial] Unknown '${clean}'. Use: LDR <0-4095> | TEMP <C> (e.g. LDR 2500 or TEMP 26.5)`, 'err');
+    }
+
+    async function sendSerialCommand() {
+      const inp = document.getElementById('inpSerialCmd');
+      if (!inp) return;
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      inp.value = '';
+      appendSerialLine(`> ${cmd}`, 'cmd');
+
+      if (state.mode === 'ip' && state.espIp) {
+        try {
+          const res = await fetch(`http://${state.espIp}/api/serial?cmd=${encodeURIComponent(cmd)}`, { cache: 'no-store' });
+          if (res.ok) {
+            const d = await res.json();
+            applyRemoteStatusJson(d, state.espIp, 'Serial Threshold');
+            return;
+          }
+        } catch (_) {
+          appendSerialLine(`[Serial] ESP32 HTTP unreachable — applied locally:`, 'err');
+        }
+      }
+      executeLocalSerialCommand(cmd);
+    }
+
     function applyRemoteStatusJson(d, sourceTag, eventLabel = '1s Live') {
       if (d.ip) state.espIp = d.ip;
       if (typeof d.blynk === 'boolean') state.blynkOnline = d.blynk;
@@ -1882,15 +2066,34 @@
       if (typeof d.r2On === 'boolean') state.r2On = d.r2On;
       if (typeof d.tempThreshold === 'number') state.tempThreshold = d.tempThreshold;
       if (typeof d.lightThreshold === 'number') state.lightThreshold = d.lightThreshold;
+      if (typeof d.ldrThresholdRaw === 'number') {
+        state.ldrThresholdRaw = d.ldrThresholdRaw;
+        state.lightThreshold = Math.min(100, Math.max(0, Math.round((d.ldrThresholdRaw / 4095) * 100)));
+      }
       if (typeof d.btn1Count === 'number') state.btn1Count = d.btn1Count;
       if (typeof d.btn2Count === 'number') state.btn2Count = d.btn2Count;
 
+      if (typeof d.serialSeq === 'number' && d.serialSeq > state.lastSerialSeq) {
+        state.lastSerialSeq = d.serialSeq;
+        if (d.serialMsg) {
+          const isErr = d.serialMsg.indexOf('Unknown') !== -1;
+          appendSerialLine(d.serialMsg, isErr ? 'err' : 'resp');
+        }
+      }
+
+      if (eventLabel === '1s Live') {
+        appendSerialLine(
+          `LDR:${state.ldrRaw} | T:${state.tempC.toFixed(1)}C | H:${Math.round(state.humPct)}% | R1:${state.r1On ? 'ON' : 'OFF'} | R2:${state.r2On ? 'ON' : 'OFF'}`
+        );
+      }
+
+      syncThresholdInputs();
       appendCollectedLog(eventLabel);
       renderUI();
     }
 
     // ========================================================================
-    // UNIFIED CONTROL DISPATCHER (ESP32 IP / BLYNK CLOUD / SIMULATOR)
+    // UNIFIED CONTROL DISPATCHER (ESP32 IP / BLYNK CLOUD)
     // ========================================================================
     async function sendControl(params) {
       // 1. Direct ESP32 IP REST API
@@ -1909,9 +2112,20 @@
         }
       }
 
-      // 2. Apply state locally & push to Blynk Cloud if in Blynk mode
-      if (params.tempThresh !== undefined) state.tempThreshold = Number(params.tempThresh);
-      if (params.lightThresh !== undefined) state.lightThreshold = Number(params.lightThresh);
+      // 2. Apply state locally & push to Blynk Cloud
+      if (params.tempThresh !== undefined) {
+        state.tempThreshold = Number(params.tempThresh);
+        state.r2On = state.tempC > state.tempThreshold;
+      }
+      if (params.ldrThreshRaw !== undefined) {
+        state.ldrThresholdRaw = Math.min(4095, Math.max(0, Number(params.ldrThreshRaw)));
+        state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
+        state.r1On = state.ldrRaw > state.ldrThresholdRaw;
+      } else if (params.lightThresh !== undefined) {
+        state.lightThreshold = Number(params.lightThresh);
+        state.ldrThresholdRaw = Math.round((state.lightThreshold / 100) * 4095);
+        state.r1On = state.ldrRaw > state.ldrThresholdRaw;
+      }
 
       if (params.r1 !== undefined) {
         state.r1On = (params.r1 === 'toggle') ? !state.r1On : Boolean(Number(params.r1));
@@ -1935,50 +2149,21 @@
     async function triggerBlynkSwitch(num) {
       const tok = document.getElementById('inpBlynkToken').value.trim();
       if (tok) state.blynkToken = tok;
-      if (state.mode === 'sim' && state.blynkToken) {
-        setMode('blynk');
-      }
       await sendControl(num === 1 ? { r1: 'toggle' } : { r2: 'toggle' });
     }
 
     function applyThresholds() {
-      const lt = parseInt(document.getElementById('inpLightThresh').value, 10);
+      const ltVal = parseInt(document.getElementById('inpLightThresh').value, 10);
       const tt = parseFloat(document.getElementById('inpTempThresh').value);
-      if (isNaN(lt) || isNaN(tt)) return;
-      sendControl({ lightThresh: lt, tempThresh: tt });
+      if (isNaN(ltVal) || isNaN(tt)) return;
+      const ldrRawVal = ltVal > 100 ? Math.min(4095, Math.max(0, ltVal)) : Math.round((Math.min(100, Math.max(0, ltVal)) / 100) * 4095);
+      sendControl({ ldrThreshRaw: ldrRawVal, tempThresh: tt });
+      appendSerialLine(`[Serial] Applied Thresholds -> LDR:${ldrRawVal} | TEMP:${tt.toFixed(1)}C`, 'resp');
       showBanner('Rules Saved');
     }
 
     function pressHardwareButton(btnNum) {
-      if (state.mode === 'ip' || state.mode === 'blynk') {
-        sendControl(btnNum === 1 ? { r1: 'toggle' } : { r2: 'toggle' });
-        return;
-      }
-      if (btnNum === 1) {
-        state.btn1Count++;
-        state.r1On = !state.r1On;
-        appendCollectedLog('Button R1 (Pin 16)');
-      } else {
-        state.btn2Count++;
-        state.r2On = !state.r2On;
-        appendCollectedLog('Button R2 (Pin 17)');
-      }
-      renderUI();
-    }
-
-    function onSimInput() {
-      if (state.mode !== 'sim') return;
-      state.lightPct = parseInt(document.getElementById('rngLight').value, 10);
-      state.tempC = parseFloat(document.getElementById('rngTemp').value);
-      state.humPct = parseFloat(document.getElementById('rngHum').value);
-      state.ldrRaw = Math.round((state.lightPct / 100) * 4095);
-
-      document.getElementById('lblSimLight').textContent = `${state.lightPct} % (Raw ${state.ldrRaw})`;
-      document.getElementById('lblSimTemp').textContent = `${state.tempC.toFixed(1)} °C`;
-      document.getElementById('lblSimHum').textContent = `${state.humPct.toFixed(1)} %`;
-
-      evaluateLocalAutoRules();
-      renderUI();
+      sendControl(btnNum === 1 ? { r1: 'toggle' } : { r2: 'toggle' });
     }
 
     function copyPublicShareLink() {
@@ -1994,9 +2179,9 @@
     // RENDER DASHBOARD & SSD1306 128x64 OLED
     // ========================================================================
     function renderUI() {
-      const isHighLight = state.lightPct > state.lightThreshold;
+      const ldrThRaw = state.ldrThresholdRaw ?? Math.round((state.lightThreshold / 100) * 4095);
+      const isHighLight = state.ldrRaw > ldrThRaw;
       const isHighTemp = state.tempC > state.tempThreshold;
-      const ldrThRaw = Math.round((state.lightThreshold / 100) * 4095);
 
       // KPI values
       document.getElementById('kpiLight').textContent = state.lightPct;
@@ -2195,12 +2380,13 @@
       document.getElementById('inpEspIp').value = state.espIp;
       document.getElementById('inpBlynkToken').value = state.blynkToken;
 
-      evaluateLocalAutoRules(true);
       if (collectedLogs.length === 0) {
         appendCollectedLog('Initial Boot');
       } else {
         renderLogTables();
       }
+      syncThresholdInputs();
+      appendSerialLine('[Serial] Ready (115200 baud)! Set thresholds anytime: LDR <0-4095> | TEMP <C> (e.g. LDR 2500 or TEMP 26.5)', 'resp');
       renderUI();
       setTimeout(drawChart, 50);
 
@@ -2211,18 +2397,9 @@
         setMode('blynk');
       } else if (savedCfg.mode === 'ip' && state.espIp) {
         setMode('ip');
-      } else if (savedCfg.mode === 'blynk' && state.blynkToken) {
-        setMode('blynk');
       } else {
         setMode('blynk');
       }
-
-      // Update & display simulator data every 1 second (1000 ms) when in Simulator mode
-      setInterval(() => {
-        if (state.mode === 'sim') {
-          appendCollectedLog('1s Live');
-        }
-      }, 1000);
     })();
   </script>
 </body>
