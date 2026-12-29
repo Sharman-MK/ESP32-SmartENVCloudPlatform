@@ -37,6 +37,12 @@
  * ThingSpeak Channel Fields (Write Key: O3VELJLRQN36OVX2):
  *   Field 1: Temperature (°C) | Field 2: Humidity (%) | Field 3: LDR Raw
  *   Field 4: Relay 1 (0/1)    | Field 5: Relay 2 (0/1)
+ *
+ * Serial Monitor Commands (115200 baud & Web Inbuilt Serial Monitor):
+ *   LDR <0-4095>  (or LDR <0-100>%)  -> Set LDR threshold for Relay 1 (e.g. LDR 2500)
+ *   TEMP <°C>                        -> Set Temp threshold for Relay 2 (e.g. TEMP 26.5)
+ *   SET <ldr> <temp>                 -> Set both thresholds at once (e.g. SET 2500 26.5)
+ *   STATUS / HELP                    -> Show current thresholds & sensor state
  */
 
 int ldrThreshold = 2000;    // 0 - 4095 (above = R1 ON, below = R1 OFF)
@@ -52,7 +58,8 @@ bool lastLdrHigh = false, lastTempHigh = false;
 bool firstLdrRead = true, firstTempRead = true;
 bool oledDirty = true, lastWifiUp = false;
 int lastLdr = 0;
-uint32_t btn1Count = 0, btn2Count = 0;
+uint32_t btn1Count = 0, btn2Count = 0, serialMsgSeq = 0;
+String lastSerialMsg = "";
 float lastTemp = NAN, lastHum = NAN;
 unsigned long lastBtn1Ms = 0, lastBtn2Ms = 0;
 unsigned long lastBlynkTryMs = 0, lastThingSpeakMs = 0;
@@ -67,6 +74,123 @@ void syncBlynkRelays() {
 void updateRelays() {
   digitalWrite(PIN_RELAY_1, r1State ? RELAY_ON : RELAY_OFF);
   digitalWrite(PIN_RELAY_2, r2State ? RELAY_ON : RELAY_OFF);
+}
+
+void applyNewThresholds(bool ldrUpdated, bool tempUpdated) {
+  if (ldrUpdated) {
+    lastLdrHigh = (lastLdr > ldrThreshold);
+    r1State = lastLdrHigh;
+    firstLdrRead = false;
+  }
+  if (tempUpdated && !isnan(lastTemp)) {
+    lastTempHigh = (lastTemp > tempThreshold);
+    r2State = lastTempHigh;
+    firstTempRead = false;
+  }
+  updateRelays();
+  syncBlynkRelays();
+  oledDirty = true;
+}
+
+String processSerialCommand(String raw) {
+  raw.trim();
+  raw.replace("\"", "'");
+  raw.replace("\\", "/");
+  if (raw.length() == 0) return "";
+
+  String norm = raw;
+  norm.replace('=', ' ');
+  norm.replace(':', ' ');
+  norm.replace(',', ' ');
+  norm.trim();
+
+  String tok[6];
+  int nTok = 0, idx = 0;
+  while (idx < (int)norm.length() && nTok < 6) {
+    while (idx < (int)norm.length() && norm[idx] == ' ') idx++;
+    if (idx >= (int)norm.length()) break;
+    int end = idx;
+    while (end < (int)norm.length() && norm[end] != ' ') end++;
+    tok[nTok++] = norm.substring(idx, end);
+    idx = end;
+  }
+
+  String cmd0 = tok[0];
+  cmd0.toUpperCase();
+
+  if (cmd0 == "HELP" || cmd0 == "?" || cmd0 == "STATUS" || cmd0 == "THRESH") {
+    String msg = "[Serial] Thresholds -> LDR:" + String(ldrThreshold) +
+                 " (" + String(constrain(map(ldrThreshold, 0, 4095, 0, 100), 0, 100)) + "%)" +
+                 " | TEMP:" + String(tempThreshold, 1) + "C | Use: LDR <0-4095> or TEMP <C>";
+    Serial.println(msg);
+    return msg;
+  }
+
+  bool ldrSet = false, tempSet = false;
+  if (cmd0 == "SET" && nTok >= 3) {
+    ldrThreshold  = constrain(tok[1].toInt(), 0, 4095);
+    tempThreshold = constrain(tok[2].toFloat(), 0.0f, 80.0f);
+    ldrSet = true;
+    tempSet = true;
+  } else {
+    for (int i = 0; i + 1 < nTok; i++) {
+      String key = tok[i];
+      key.toUpperCase();
+      String val = tok[i + 1];
+      if (key == "LDR" || key == "L" || key == "LIGHT") {
+        if (val.endsWith("%")) {
+          ldrThreshold = map(constrain(val.toInt(), 0, 100), 0, 100, 0, 4095);
+        } else {
+          ldrThreshold = constrain(val.toInt(), 0, 4095);
+        }
+        ldrSet = true;
+        i++;
+      } else if (key == "TEMP" || key == "T") {
+        tempThreshold = constrain(val.toFloat(), 0.0f, 80.0f);
+        tempSet = true;
+        i++;
+      }
+    }
+  }
+
+  if (ldrSet || tempSet) {
+    applyNewThresholds(ldrSet, tempSet);
+    String msg = "[Serial] Updated -> ";
+    if (ldrSet) {
+      msg += "LDR Threshold=" + String(ldrThreshold) +
+             " (" + String(constrain(map(ldrThreshold, 0, 4095, 0, 100), 0, 100)) + "%), R1:" +
+             (r1State ? "ON" : "OFF");
+    }
+    if (ldrSet && tempSet) msg += " | ";
+    if (tempSet) {
+      msg += "Temp Threshold=" + String(tempThreshold, 1) + "C, R2:" +
+             (r2State ? "ON" : "OFF");
+    }
+    Serial.println(msg);
+    return msg;
+  }
+
+  String err = "[Serial] Unknown '" + raw + "'. Use: LDR <0-4095> | TEMP <C> (e.g. LDR 2500 or TEMP 26.5)";
+  Serial.println(err);
+  return err;
+}
+
+void handleSerialInput() {
+  static String rxBuf = "";
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      rxBuf.trim();
+      if (rxBuf.length() > 0) {
+        Serial.println("> " + rxBuf);
+        lastSerialMsg = processSerialCommand(rxBuf);
+        serialMsgSeq++;
+      }
+      rxBuf = "";
+    } else if (rxBuf.length() < 96 && c >= 32) {
+      rxBuf += c;
+    }
+  }
 }
 
 // Blynk Buttons Only (V0 = Relay 1, V1 = Relay 2)
@@ -167,12 +291,16 @@ void sendStatusJson() {
                 ",\"r2On\":" + String(r2State ? "true" : "false") +
                 ",\"tempThreshold\":" + String(tempThreshold, 1) +
                 ",\"lightThreshold\":" + String(lightThPct) +
+                ",\"ldrThresholdRaw\":" + String(ldrThreshold) +
                 ",\"btn1Count\":" + String(btn1Count) +
-                ",\"btn2Count\":" + String(btn2Count) + "}";
+                ",\"btn2Count\":" + String(btn2Count) +
+                ",\"serialSeq\":" + String(serialMsgSeq) +
+                ",\"serialMsg\":\"" + lastSerialMsg + "\"}";
   server.send(200, "application/json", json);
 }
 
 void handleApiControl() {
+  bool ldrUpd = false, tempUpd = false;
   if (server.hasArg("r1")) {
     String v = server.arg("r1");
     r1State = (v == "toggle") ? !r1State : (v == "1" || v == "true");
@@ -181,11 +309,32 @@ void handleApiControl() {
     String v = server.arg("r2");
     r2State = (v == "toggle") ? !r2State : (v == "1" || v == "true");
   }
-  if (server.hasArg("tempThresh")) tempThreshold = server.arg("tempThresh").toFloat();
-  if (server.hasArg("lightThresh")) ldrThreshold = map(server.arg("lightThresh").toInt(), 0, 100, 0, 4095);
-  updateRelays();
-  syncBlynkRelays();
-  oledDirty = true;
+  if (server.hasArg("tempThresh")) {
+    tempThreshold = constrain(server.arg("tempThresh").toFloat(), 0.0f, 80.0f);
+    tempUpd = true;
+  }
+  if (server.hasArg("ldrThreshRaw")) {
+    ldrThreshold = constrain(server.arg("ldrThreshRaw").toInt(), 0, 4095);
+    ldrUpd = true;
+  } else if (server.hasArg("lightThresh")) {
+    ldrThreshold = map(constrain(server.arg("lightThresh").toInt(), 0, 100), 0, 100, 0, 4095);
+    ldrUpd = true;
+  }
+  if (ldrUpd || tempUpd) {
+    applyNewThresholds(ldrUpd, tempUpd);
+  } else {
+    updateRelays();
+    syncBlynkRelays();
+    oledDirty = true;
+  }
+  sendStatusJson();
+}
+
+void handleApiSerial() {
+  String cmd = server.arg("cmd");
+  Serial.println("> " + cmd);
+  lastSerialMsg = processSerialCommand(cmd);
+  serialMsgSeq++;
   sendStatusJson();
 }
 
@@ -229,14 +378,18 @@ void setup() {
   server.on("/api/status", HTTP_GET, sendStatusJson);
   server.on("/api/control", HTTP_GET, handleApiControl);
   server.on("/api/control", HTTP_OPTIONS, []() { sendCors(); server.send(204); });
+  server.on("/api/serial", HTTP_GET, handleApiSerial);
+  server.on("/api/serial", HTTP_OPTIONS, []() { sendCors(); server.send(204); });
   server.begin();
 
   Serial.printf("Offline AP IP: %s\n", WiFi.softAPIP().toString().c_str());
+  Serial.println("[Serial] Ready! Set thresholds anytime: LDR <0-4095> | TEMP <C> (e.g. LDR 2500 or TEMP 26.5)");
 }
 
 void loop() {
   unsigned long now = millis();
   server.handleClient();
+  handleSerialInput();
 
   static unsigned long lastWifiTryMs = 0;
   if (WiFi.status() != WL_CONNECTED && now - lastWifiTryMs >= 10000) {
@@ -342,4 +495,3 @@ void loop() {
     drawOled(lastTemp, lastHum, lastLdr);
   }
 }
-c
