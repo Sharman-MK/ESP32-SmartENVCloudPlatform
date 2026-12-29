@@ -534,105 +534,6 @@
       font-size: 13px;
     }
 
-    /* Inbuilt Serial Monitor */
-    .serial-box {
-      margin-top: 12px;
-      background: rgba(6, 11, 22, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 11px 12px;
-    }
-
-    .serial-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-      font-size: 12.5px;
-      font-weight: 700;
-      color: #e2e8f0;
-    }
-
-    .serial-log {
-      background: #040812;
-      border: 1px solid rgba(56, 189, 248, 0.2);
-      border-radius: 8px;
-      padding: 8px 10px;
-      height: 150px;
-      overflow-y: auto;
-      font-family: Consolas, 'Courier New', monospace;
-      font-size: 11.8px;
-      line-height: 1.5;
-      color: #94a3b8;
-    }
-
-    .serial-line {
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .serial-line.cmd {
-      color: #38bdf8;
-      font-weight: 700;
-    }
-
-    .serial-line.resp {
-      color: #34d399;
-      font-weight: 700;
-    }
-
-    .serial-line.err {
-      color: #fda4af;
-    }
-
-    .serial-input-row {
-      display: flex;
-      gap: 7px;
-      margin-top: 8px;
-    }
-
-    .serial-input-row input {
-      flex: 1;
-      background: #0b1120;
-      border: 1px solid var(--border);
-      color: #f8fafc;
-      padding: 7px 10px;
-      border-radius: 7px;
-      font-family: Consolas, 'Courier New', monospace;
-      font-size: 12.5px;
-      outline: none;
-    }
-
-    .serial-input-row input:focus {
-      border-color: var(--accent);
-    }
-
-    .serial-hints {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 5px;
-      margin-top: 7px;
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .serial-hints code {
-      background: rgba(56, 189, 248, 0.11);
-      border: 1px solid rgba(56, 189, 248, 0.24);
-      color: #7dd3fc;
-      padding: 1px 6px;
-      border-radius: 5px;
-      font-family: Consolas, monospace;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-
-    .serial-hints code:hover {
-      background: rgba(56, 189, 248, 0.24);
-    }
-
     /* Realistic 0.96" SSD1306 128x64 I2C OLED Module (DisplayKit U8g2) */
     .oled-pcb {
       background: linear-gradient(145deg, #0c2d57 0%, #071c38 100%);
@@ -1103,37 +1004,6 @@
               <input type="number" id="inpTempThresh" min="0" max="80" step="0.5" value="25.0" />
             </div>
             <button class="btn btn-outline" onclick="applyThresholds()">Apply Thresholds</button>
-          </div>
-
-          <!-- Inbuilt Serial Monitor (Set Thresholds Manually via Serial Commands) -->
-          <div class="serial-box">
-            <div class="serial-head">
-              <div style="display:flex;align-items:center;gap:7px;">
-                <span>🖥️ Inbuilt Serial Monitor</span>
-                <span class="pin-tag">115200 baud</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
-                  <input type="checkbox" id="chkSerialScroll" checked style="accent-color:#38bdf8;" /> Auto-scroll
-                </label>
-                <button class="btn btn-outline" style="padding:3px 8px;font-size:11px;" onclick="clearSerialMonitor()">Clear</button>
-              </div>
-            </div>
-            <div class="serial-log" id="serialMonitorLog"></div>
-            <div class="serial-input-row">
-              <input type="text" id="inpSerialCmd"
-                placeholder="Set threshold: LDR 2500  or  TEMP 26.5  or  SET 2500 26.5"
-                onkeydown="if(event.key==='Enter') sendSerialCommand()" />
-              <button class="btn" onclick="sendSerialCommand()">Send</button>
-            </div>
-            <div class="serial-hints">
-              <span>Commands:</span>
-              <code onclick="fillSerialCmd('LDR 2000')">LDR 2000</code>
-              <code onclick="fillSerialCmd('LDR 2500')">LDR 2500</code>
-              <code onclick="fillSerialCmd('TEMP 25.0')">TEMP 25.0</code>
-              <code onclick="fillSerialCmd('TEMP 28.0')">TEMP 28.0</code>
-              <code onclick="fillSerialCmd('STATUS')">STATUS</code>
-            </div>
           </div>
         </div>
 
@@ -1903,9 +1773,6 @@
 
         state.connected = true;
         appendCollectedLog('1s Blynk');
-        appendSerialLine(
-          `LDR:${state.ldrRaw} | T:${state.tempC.toFixed(1)}C | H:${Math.round(state.humPct)}% | R1:${state.r1On ? 'ON' : 'OFF'} | R2:${state.r2On ? 'ON' : 'OFF'}`
-        );
         renderUI();
         setConnectionStatus(
           hwOnline
@@ -1932,128 +1799,6 @@
       if (inpT && document.activeElement !== inpT) inpT.value = state.tempThreshold.toFixed(1);
     }
 
-    function appendSerialLine(text, kind = '') {
-      const box = document.getElementById('serialMonitorLog');
-      if (!box || !text) return;
-      const row = document.createElement('div');
-      row.className = 'serial-line' + (kind ? ` ${kind}` : '');
-      const now = new Date();
-      const ts = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
-      row.textContent = `[${ts}] ${text}`;
-      box.appendChild(row);
-      while (box.childNodes.length > 160) box.removeChild(box.firstChild);
-      const autoChk = document.getElementById('chkSerialScroll');
-      if (!autoChk || autoChk.checked) box.scrollTop = box.scrollHeight;
-    }
-
-    function clearSerialMonitor() {
-      const box = document.getElementById('serialMonitorLog');
-      if (box) box.innerHTML = '';
-      appendSerialLine('[Serial] Monitor cleared. Type LDR <0-4095> or TEMP <C>', 'resp');
-    }
-
-    function fillSerialCmd(example) {
-      const inp = document.getElementById('inpSerialCmd');
-      if (!inp) return;
-      inp.value = example;
-      inp.focus();
-    }
-
-    function executeLocalSerialCommand(raw) {
-      const clean = raw.trim();
-      if (!clean) return;
-      const tokens = clean.replace(/[=:,]/g, ' ').trim().split(/\s+/);
-      const cmd0 = (tokens[0] || '').toUpperCase();
-
-      if (['HELP', '?', 'STATUS', 'THRESH'].includes(cmd0)) {
-        appendSerialLine(
-          `[Serial] Thresholds -> LDR:${state.ldrThresholdRaw} (${state.lightThreshold}%) | TEMP:${state.tempThreshold.toFixed(1)}C | Use: LDR <0-4095> or TEMP <C>`,
-          'resp'
-        );
-        return;
-      }
-
-      let ldrSet = false, tempSet = false;
-      if (cmd0 === 'SET' && tokens.length >= 3) {
-        const lv = parseInt(tokens[1], 10);
-        const tv = parseFloat(tokens[2]);
-        if (!isNaN(lv)) {
-          state.ldrThresholdRaw = Math.min(4095, Math.max(0, lv));
-          state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
-          ldrSet = true;
-        }
-        if (!isNaN(tv)) {
-          state.tempThreshold = Math.min(80, Math.max(0, tv));
-          tempSet = true;
-        }
-      } else {
-        for (let i = 0; i + 1 < tokens.length; i++) {
-          const k = tokens[i].toUpperCase();
-          const v = tokens[i + 1];
-          if (k === 'LDR' || k === 'L' || k === 'LIGHT') {
-            const num = parseInt(v, 10);
-            if (!isNaN(num)) {
-              if (v.endsWith('%')) {
-                state.lightThreshold = Math.min(100, Math.max(0, num));
-                state.ldrThresholdRaw = Math.round((state.lightThreshold / 100) * 4095);
-              } else {
-                state.ldrThresholdRaw = Math.min(4095, Math.max(0, num));
-                state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
-              }
-              ldrSet = true;
-            }
-            i++;
-          } else if (k === 'TEMP' || k === 'T') {
-            const tv = parseFloat(v);
-            if (!isNaN(tv)) {
-              state.tempThreshold = Math.min(80, Math.max(0, tv));
-              tempSet = true;
-            }
-            i++;
-          }
-        }
-      }
-
-      if (ldrSet || tempSet) {
-        if (ldrSet) state.r1On = state.ldrRaw > state.ldrThresholdRaw;
-        if (tempSet) state.r2On = state.tempC > state.tempThreshold;
-        syncThresholdInputs();
-        appendCollectedLog('Serial Threshold');
-        renderUI();
-
-        const parts = [];
-        if (ldrSet) parts.push(`LDR Threshold=${state.ldrThresholdRaw} (${state.lightThreshold}%), R1:${state.r1On ? 'ON' : 'OFF'}`);
-        if (tempSet) parts.push(`Temp Threshold=${state.tempThreshold.toFixed(1)}C, R2:${state.r2On ? 'ON' : 'OFF'}`);
-        appendSerialLine(`[Serial] Updated -> ${parts.join(' | ')}`, 'resp');
-        return;
-      }
-
-      appendSerialLine(`[Serial] Unknown '${clean}'. Use: LDR <0-4095> | TEMP <C> (e.g. LDR 2500 or TEMP 26.5)`, 'err');
-    }
-
-    async function sendSerialCommand() {
-      const inp = document.getElementById('inpSerialCmd');
-      if (!inp) return;
-      const cmd = inp.value.trim();
-      if (!cmd) return;
-      inp.value = '';
-      appendSerialLine(`> ${cmd}`, 'cmd');
-
-      if (state.mode === 'ip' && state.espIp) {
-        try {
-          const res = await fetch(`http://${state.espIp}/api/serial?cmd=${encodeURIComponent(cmd)}`, { cache: 'no-store' });
-          if (res.ok) {
-            const d = await res.json();
-            applyRemoteStatusJson(d, state.espIp, 'Serial Threshold');
-            return;
-          }
-        } catch (_) {
-          appendSerialLine(`[Serial] ESP32 HTTP unreachable — applied locally:`, 'err');
-        }
-      }
-      executeLocalSerialCommand(cmd);
-    }
-
     function applyRemoteStatusJson(d, sourceTag, eventLabel = '1s Live') {
       if (d.ip) state.espIp = d.ip;
       if (typeof d.blynk === 'boolean') state.blynkOnline = d.blynk;
@@ -2072,20 +1817,6 @@
       }
       if (typeof d.btn1Count === 'number') state.btn1Count = d.btn1Count;
       if (typeof d.btn2Count === 'number') state.btn2Count = d.btn2Count;
-
-      if (typeof d.serialSeq === 'number' && d.serialSeq > state.lastSerialSeq) {
-        state.lastSerialSeq = d.serialSeq;
-        if (d.serialMsg) {
-          const isErr = d.serialMsg.indexOf('Unknown') !== -1;
-          appendSerialLine(d.serialMsg, isErr ? 'err' : 'resp');
-        }
-      }
-
-      if (eventLabel === '1s Live') {
-        appendSerialLine(
-          `LDR:${state.ldrRaw} | T:${state.tempC.toFixed(1)}C | H:${Math.round(state.humPct)}% | R1:${state.r1On ? 'ON' : 'OFF'} | R2:${state.r2On ? 'ON' : 'OFF'}`
-        );
-      }
 
       syncThresholdInputs();
       appendCollectedLog(eventLabel);
@@ -2158,7 +1889,6 @@
       if (isNaN(ltVal) || isNaN(tt)) return;
       const ldrRawVal = ltVal > 100 ? Math.min(4095, Math.max(0, ltVal)) : Math.round((Math.min(100, Math.max(0, ltVal)) / 100) * 4095);
       sendControl({ ldrThreshRaw: ldrRawVal, tempThresh: tt });
-      appendSerialLine(`[Serial] Applied Thresholds -> LDR:${ldrRawVal} | TEMP:${tt.toFixed(1)}C`, 'resp');
       showBanner('Rules Saved');
     }
 
@@ -2386,7 +2116,6 @@
         renderLogTables();
       }
       syncThresholdInputs();
-      appendSerialLine('[Serial] Ready (115200 baud)! Set thresholds anytime: LDR <0-4095> | TEMP <C> (e.g. LDR 2500 or TEMP 26.5)', 'resp');
       renderUI();
       setTimeout(drawChart, 50);
 
