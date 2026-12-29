@@ -477,7 +477,7 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 9px;
+      margin-bottom: 0;
       flex-wrap: wrap;
     }
 
@@ -1006,11 +1006,6 @@
               <span class="pill-tag" id="r1ModeBadge"
                 style="background:rgba(16,185,129,0.18);color:#34d399;">ON</span>
             </div>
-            <div class="relay-actions">
-              <button class="btn btn-amber" onclick="sendControl({ r1: 'toggle' })">⚡ Button R1 (V0)</button>
-              <button class="btn btn-outline" onclick="sendControl({ r1: 1 })">R1 ON</button>
-              <button class="btn btn-outline" onclick="sendControl({ r1: 0 })">R1 OFF</button>
-            </div>
           </div>
 
           <!-- Relay 2 (Pin 12) -->
@@ -1022,11 +1017,6 @@
               </div>
               <span class="pill-tag" id="r2ModeBadge"
                 style="background:rgba(16,185,129,0.18);color:#34d399;">ON</span>
-            </div>
-            <div class="relay-actions">
-              <button class="btn" onclick="sendControl({ r2: 'toggle' })">⚡ Button R2 (V1)</button>
-              <button class="btn btn-outline" onclick="sendControl({ r2: 1 })">R2 ON</button>
-              <button class="btn btn-outline" onclick="sendControl({ r2: 0 })">R2 OFF</button>
             </div>
           </div>
 
