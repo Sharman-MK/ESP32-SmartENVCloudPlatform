@@ -7,12 +7,9 @@
 #define BLYNK_AUTH_TOKEN          "GCpqNk8PODnfv9sGSPTZPqlu3Z2djQCD"
 #define BLYNK_SERVER              "sgp1.blynk.cloud"
 
-// Blynk Datastreams (Template TMPL68qnfeq_C):
-//   V0 = Switch 1 (Relay 1 / Pin 13, Integer 0..1)
-//   V1 = Switch 2 (Relay 2 / Pin 12, Integer 0..1)
-//   V2 = Temperature (°C, Double 0..50)
-//   V3 = Humidity (%, Integer 0..100)
-//   V4 = Ambient Light (LDR Raw, Double 0..4095)
+// Blynk Virtual Pins (Buttons Only):
+//   V0 = Button / Switch 1 (Relay 1 / Pin 13, 0 or 1)
+//   V1 = Button / Switch 2 (Relay 2 / Pin 12, 0 or 1)
 
 #define THINGSPEAK_WRITE_API_KEY  "O3VELJLRQN36OVX2"
 
