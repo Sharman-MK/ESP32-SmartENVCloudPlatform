@@ -30,12 +30,9 @@
 #define RELAY_OFF     HIGH
 
 /*
- * Blynk Virtual Pin Map (Matches Template TMPL68qnfeq_C "ESP32 Home Automation "):
- *   V0 : Switch 1 (Relay 1 / Pin 13) - Integer (0 to 1)
- *   V1 : Switch 2 (Relay 2 / Pin 12) - Integer (0 to 1)
- *   V2 : Temperature (°C)            - Double  (0 to 50)
- *   V3 : Humidity (%)                - Integer (0 to 100)
- *   V4 : Ambient Light (LDR Raw)     - Double  (0 to 4095)
+ * Blynk Virtual Pins (Buttons Only):
+ *   V0 : Button / Switch 1 (Relay 1 / Pin 13) - 0 or 1
+ *   V1 : Button / Switch 2 (Relay 2 / Pin 12) - 0 or 1
  *
  * ThingSpeak Channel Fields (Write Key: O3VELJLRQN36OVX2):
  *   Field 1: Temperature (°C) | Field 2: Humidity (%) | Field 3: LDR Raw
@@ -72,36 +69,21 @@ void updateRelays() {
   digitalWrite(PIN_RELAY_2, r2State ? RELAY_ON : RELAY_OFF);
 }
 
-// Blynk Cloud Switch Callbacks (V0 = Switch 1 / R1, V1 = Switch 2 / R2)
+// Blynk Buttons Only (V0 = Relay 1, V1 = Relay 2)
 BLYNK_CONNECTED() {
-  Serial.println("[Blynk] Connected to sgp1.blynk.cloud!");
   syncBlynkRelays();
-  oledDirty = true;
 }
 
 BLYNK_WRITE(V0) {
   r1State = (param.asInt() != 0);
   updateRelays();
   oledDirty = true;
-  Serial.printf("[Blynk] Switch 1 (V0) -> R1 %s\n", r1State ? "ON" : "OFF");
 }
 
 BLYNK_WRITE(V1) {
   r2State = (param.asInt() != 0);
   updateRelays();
   oledDirty = true;
-  Serial.printf("[Blynk] Switch 2 (V1) -> R2 %s\n", r2State ? "ON" : "OFF");
-}
-
-void pushBlynkLive() {
-  if (!Blynk.connected()) return;
-  if (!isnan(lastTemp) && !isnan(lastHum)) {
-    float tClamped = constrain(lastTemp, 0.0f, 50.0f);
-    int hClamped   = constrain((int)roundf(lastHum), 0, 100);
-    Blynk.virtualWrite(V2, tClamped);
-    Blynk.virtualWrite(V3, hClamped);
-  }
-  Blynk.virtualWrite(V4, constrain(lastLdr, 0, 4095));
 }
 
 void pushThingSpeak() {
@@ -131,11 +113,6 @@ void drawOled(float temp, float hum, int ldr) {
   u8g2.setFont(u8g2_font_6x10_tf);
 
   u8g2.drawUTF8(2, 1, "ESP32 Monitor");
-  if (Blynk.connected()) {
-    u8g2.setFont(u8g2_font_5x7_tf);
-    u8g2.drawUTF8(92, 2, "BLYNK");
-    u8g2.setFont(u8g2_font_6x10_tf);
-  }
   u8g2.drawLine(0, 11, 127, 11);
 
   char buf[32];
@@ -345,13 +322,11 @@ void loop() {
 
     updateRelays();
     if (relayChanged) syncBlynkRelays();
-    pushBlynkLive(); // Live 1-second sensor sync (V2=Temp, V3=Hum, V4=Light)
 
-    Serial.printf("LDR:%d | T:%.1fC | H:%.0f%% | R1:%s | R2:%s | Blynk:%s\n",
+    Serial.printf("LDR:%d | T:%.1fC | H:%.0f%% | R1:%s | R2:%s\n",
                   ldr, temp, hum,
                   r1State ? "ON" : "OFF",
-                  r2State ? "ON" : "OFF",
-                  Blynk.connected() ? "OK" : "OFF");
+                  r2State ? "ON" : "OFF");
   }
 
   // Push to ThingSpeak every 15 seconds (ThingSpeak free-tier minimum interval)
@@ -367,3 +342,4 @@ void loop() {
     drawOled(lastTemp, lastHum, lastLdr);
   }
 }
+c
