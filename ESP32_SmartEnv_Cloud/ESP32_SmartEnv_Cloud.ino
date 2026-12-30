@@ -55,13 +55,16 @@ WiFiMulti wifiMulti;
 WebServer server(80);
 
 bool r1State = false, r2State = false;
-bool manualMode = false; // false = AUTO (sensor control), true = MANUAL (button control)
+bool manualMode = false; // false = AUTO (sensor latch), true = MANUAL (button latch)
+bool r1AutoLatched = false, r2AutoLatched = false;
 bool oledDirty = true, lastWifiUp = false;
 int lastLdr = 0;
 uint32_t btn1Count = 0, btn2Count = 0, serialMsgSeq = 0;
 String lastSerialMsg = "";
 float lastTemp = NAN, lastHum = NAN;
-unsigned long lastBtn1Ms = 0, lastBtn2Ms = 0;
+bool btn1Stable = HIGH, btn1LastRaw = HIGH;
+bool btn2Stable = HIGH, btn2LastRaw = HIGH;
+unsigned long btn1DebMs = 0, btn2DebMs = 0;
 unsigned long lastBlynkTryMs = 0, lastThingSpeakMs = 0;
 
 void syncBlynkRelays() {
@@ -78,17 +81,19 @@ void updateRelays() {
 
 bool applyAutoSensors() {
   bool prev1 = r1State, prev2 = r2State;
-  r1State = (lastLdr > ldrThreshold);
-  if (!isnan(lastTemp)) {
-    r2State = (lastTemp > tempThreshold);
-  }
+  // Auto Mode latch: once sensor exceeds threshold, relay turns ON and STAYS ON forever
+  if (lastLdr > ldrThreshold) r1AutoLatched = true;
+  if (!isnan(lastTemp) && lastTemp > tempThreshold) r2AutoLatched = true;
+
+  r1State = r1AutoLatched;
+  r2State = r2AutoLatched;
   updateRelays();
   return (r1State != prev1 || r2State != prev2);
 }
 
 void applyNewThresholds(bool ldrUpdated, bool tempUpdated) {
-  (void)ldrUpdated;
-  (void)tempUpdated;
+  if (ldrUpdated) r1AutoLatched = (lastLdr > ldrThreshold);
+  if (tempUpdated) r2AutoLatched = (!isnan(lastTemp) && lastTemp > tempThreshold);
   if (!manualMode) {
     applyAutoSensors();
     syncBlynkRelays();
@@ -124,10 +129,12 @@ String processSerialCommand(String raw) {
 
   if (cmd0 == "AUTO") {
     manualMode = false;
+    r1AutoLatched = (lastLdr > ldrThreshold);
+    r2AutoLatched = (!isnan(lastTemp) && lastTemp > tempThreshold);
     applyAutoSensors();
     syncBlynkRelays();
     oledDirty = true;
-    String msg = "[Serial] Switched to AUTO MODE (Sensor Control) -> R1:" + String(r1State ? "ON" : "OFF") +
+    String msg = "[Serial] Switched to AUTO MODE (Latched Sensor Control) -> R1:" + String(r1State ? "ON" : "OFF") +
                  " | R2:" + String(r2State ? "ON" : "OFF");
     Serial.println(msg);
     return msg;
@@ -137,6 +144,23 @@ String processSerialCommand(String raw) {
     manualMode = true;
     oledDirty = true;
     String msg = "[Serial] Switched to MANUAL MODE (Button Control)";
+    Serial.println(msg);
+    return msg;
+  }
+
+  if ((cmd0 == "R1" || cmd0 == "R2") && nTok >= 2) {
+    String act = tok[1];
+    act.toUpperCase();
+    manualMode = true;
+    if (cmd0 == "R1") {
+      r1State = (act == "TOGGLE") ? !r1State : (act == "ON" || act == "1");
+    } else {
+      r2State = (act == "TOGGLE") ? !r2State : (act == "ON" || act == "1");
+    }
+    updateRelays();
+    syncBlynkRelays();
+    oledDirty = true;
+    String msg = "[Serial] MANUAL -> " + cmd0 + ":" + String((cmd0 == "R1" ? r1State : r2State) ? "ON" : "OFF");
     Serial.println(msg);
     return msg;
   }
@@ -223,17 +247,25 @@ BLYNK_CONNECTED() {
 }
 
 BLYNK_WRITE(V0) {
-  manualMode = true; // Pressing button automatically switches to Manual Mode
-  r1State = (param.asInt() != 0);
-  updateRelays();
-  oledDirty = true;
+  bool target = (param.asInt() != 0);
+  // Switch to Manual Mode when user toggles V0 in Blynk; stays ON/OFF until changed or Auto Mode
+  if (manualMode || target != r1State) {
+    manualMode = true;
+    r1State = target;
+    updateRelays();
+    oledDirty = true;
+  }
 }
 
 BLYNK_WRITE(V1) {
-  manualMode = true; // Pressing button automatically switches to Manual Mode
-  r2State = (param.asInt() != 0);
-  updateRelays();
-  oledDirty = true;
+  bool target = (param.asInt() != 0);
+  // Switch to Manual Mode when user toggles V1 in Blynk; stays ON/OFF until changed or Auto Mode
+  if (manualMode || target != r2State) {
+    manualMode = true;
+    r2State = target;
+    updateRelays();
+    oledDirty = true;
+  }
 }
 
 void pushThingSpeak() {
@@ -319,6 +351,8 @@ void sendStatusJson() {
                 ",\"r1On\":" + String(r1State ? "true" : "false") +
                 ",\"r2On\":" + String(r2State ? "true" : "false") +
                 ",\"manualMode\":" + String(manualMode ? "true" : "false") +
+                ",\"r1AutoLatched\":" + String(r1AutoLatched ? "true" : "false") +
+                ",\"r2AutoLatched\":" + String(r2AutoLatched ? "true" : "false") +
                 ",\"tempThreshold\":" + String(tempThreshold, 1) +
                 ",\"lightThreshold\":" + String(lightThPct) +
                 ",\"ldrThresholdRaw\":" + String(ldrThreshold) +
@@ -336,6 +370,8 @@ void handleApiControl() {
     m.toLowerCase();
     if (m == "auto") {
       manualMode = false;
+      r1AutoLatched = (lastLdr > ldrThreshold);
+      r2AutoLatched = (!isnan(lastTemp) && lastTemp > tempThreshold);
       applyAutoSensors();
       syncBlynkRelays();
       oledDirty = true;
@@ -465,26 +501,40 @@ void loop() {
     }
   }
 
-  // Button 1 (Pin 16): Automatically switches to Manual Mode & toggles Relay 1
-  if (digitalRead(PIN_BTN_1) == LOW && now - lastBtn1Ms > 250) {
-    lastBtn1Ms = now;
-    btn1Count++;
-    manualMode = true;
-    r1State = !r1State;
-    updateRelays();
-    syncBlynkRelays();
-    oledDirty = true;
+  // Button 1 (Pin 16): Falling-edge debounced toggle -> switches to Manual Mode & latches ON/OFF
+  bool raw1 = digitalRead(PIN_BTN_1);
+  if (raw1 != btn1LastRaw) {
+    btn1LastRaw = raw1;
+    btn1DebMs = now;
+  }
+  if ((now - btn1DebMs) > 45 && raw1 != btn1Stable) {
+    btn1Stable = raw1;
+    if (btn1Stable == LOW) { // Trigger once per physical press; never oscillates while held!
+      btn1Count++;
+      manualMode = true;
+      r1State = !r1State;
+      updateRelays();
+      syncBlynkRelays();
+      oledDirty = true;
+    }
   }
 
-  // Button 2 (Pin 17): Automatically switches to Manual Mode & toggles Relay 2
-  if (digitalRead(PIN_BTN_2) == LOW && now - lastBtn2Ms > 250) {
-    lastBtn2Ms = now;
-    btn2Count++;
-    manualMode = true;
-    r2State = !r2State;
-    updateRelays();
-    syncBlynkRelays();
-    oledDirty = true;
+  // Button 2 (Pin 17): Falling-edge debounced toggle -> switches to Manual Mode & latches ON/OFF
+  bool raw2 = digitalRead(PIN_BTN_2);
+  if (raw2 != btn2LastRaw) {
+    btn2LastRaw = raw2;
+    btn2DebMs = now;
+  }
+  if ((now - btn2DebMs) > 45 && raw2 != btn2Stable) {
+    btn2Stable = raw2;
+    if (btn2Stable == LOW) { // Trigger once per physical press; never oscillates while held!
+      btn2Count++;
+      manualMode = true;
+      r2State = !r2State;
+      updateRelays();
+      syncBlynkRelays();
+      oledDirty = true;
+    }
   }
 
   // Read & display sensor data every 1 second (1000 ms)
