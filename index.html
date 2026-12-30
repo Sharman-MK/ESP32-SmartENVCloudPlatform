@@ -472,6 +472,49 @@
       border-color: #38bdf8;
     }
 
+    /* Auto Mode vs Manual Mode Switcher Buttons */
+    .ctrl-mode-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-mode-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: rgba(11, 17, 32, 0.65);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .ctrl-mode-btn:hover {
+      border-color: #475569;
+      color: var(--text);
+    }
+
+    .ctrl-mode-btn.active-auto {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: #10b981;
+      color: #34d399;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+    }
+
+    .ctrl-mode-btn.active-manual {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: #f59e0b;
+      color: #fde047;
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.22);
+    }
+
     .relay-top {
       display: flex;
       justify-content: space-between;
@@ -951,7 +994,18 @@
         <!-- LEFT: FULL DASHBOARD RELAY & THRESHOLD CONTROL -->
         <div class="card">
           <div class="section-title">
-            <span>🎛️ Relay Control (Blynk Switch 1 V0 / Switch 2 V1 + Auto Sensors + Buttons)</span>
+            <span>🎛️ Relay Control (Auto Sensor Mode &amp; Manual Button Mode)</span>
+            <span class="pill-tag" id="ctrlModePill" style="background:rgba(16,185,129,0.2);color:#34d399;">AUTO MODE</span>
+          </div>
+
+          <!-- Two Mode Buttons: Auto Mode vs Manual Mode -->
+          <div class="ctrl-mode-bar">
+            <button class="ctrl-mode-btn active-auto" id="btnAutoMode" onclick="setControlMode('auto')">
+              🤖 Auto Mode
+            </button>
+            <button class="ctrl-mode-btn" id="btnManualMode" onclick="setControlMode('manual')">
+              🖐️ Manual Mode
+            </button>
           </div>
 
           <!-- Relay 1 (Pin 13) -->
@@ -1221,10 +1275,7 @@
       ldrRaw: 2211,
       r1On: false,
       r2On: false,
-      r1ThreshArmed: false,
-      r2ThreshArmed: false,
-      r1LatchedOn: false,
-      r2LatchedOn: false,
+      manualMode: false, // false = AUTO (sensor control), true = MANUAL (button control)
       tempThreshold: 25.0,
       lightThreshold: 49,
       ldrThresholdRaw: 2000,
@@ -1397,6 +1448,7 @@
       fbClear();
       // Exact pixel-for-pixel match to drawOled() in ESP32_SmartEnv_Cloud.ino!
       fbDrawText(2, 1, 'ESP32 Monitor', 6, true);
+      fbDrawText(102, 2, state.manualMode ? 'MAN' : 'AUTO', 5, false);
       fbHLine(0, 11, 128, 1);
 
       if (!state.dhtValid) {
@@ -1476,8 +1528,8 @@
         ldrRaw: state.ldrRaw,
         r1On: state.r1On,
         r2On: state.r2On,
-        r1Man: state.r1Manual,
-        r2Man: state.r2Manual,
+        r1Man: state.manualMode,
+        r2Man: state.manualMode,
         event: eventName
       };
 
@@ -1635,10 +1687,7 @@
           blynkToken: state.blynkToken,
           ldrThresholdRaw: state.ldrThresholdRaw,
           tempThreshold: state.tempThreshold,
-          r1ThreshArmed: state.r1ThreshArmed,
-          r2ThreshArmed: state.r2ThreshArmed,
-          r1LatchedOn: state.r1LatchedOn,
-          r2LatchedOn: state.r2LatchedOn
+          manualMode: state.manualMode
         }));
       } catch (_) { }
     }
@@ -1757,38 +1806,19 @@
 
           const recentlyControlled = (Date.now() - state.lastControlMs) < 3000;
 
-          // R1 Latch Rule: once turned ON after applying threshold, STAYS ON until threshold is set again
-          if (state.r1LatchedOn) {
-            state.r1On = true;
-            if (!recentlyControlled && pins.v0 !== undefined && Number(pins.v0) === 0) {
+          if (!state.manualMode && !hwOnline) {
+            // Auto Mode (sensor-driven ON/OFF when ESP32 hardware is offline)
+            const prev1 = state.r1On, prev2 = state.r2On;
+            state.r1On = state.ldrRaw > state.ldrThresholdRaw;
+            state.r2On = state.tempC > state.tempThreshold;
+            if (!recentlyControlled && (state.r1On !== prev1 || state.r2On !== prev2)) {
               state.lastControlMs = Date.now();
-              fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=1`);
+              fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
+              fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
             }
-          } else if (state.r1ThreshArmed && state.ldrRaw > state.ldrThresholdRaw) {
-            state.r1LatchedOn = true;
-            state.r1On = true;
-            state.lastControlMs = Date.now();
-            saveConnConfig();
-            fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=1`);
-          } else if (!recentlyControlled && pins.v0 !== undefined) {
-            state.r1On = Number(pins.v0) !== 0;
-          }
-
-          // R2 Latch Rule: once turned ON after applying threshold, STAYS ON until threshold is set again
-          if (state.r2LatchedOn) {
-            state.r2On = true;
-            if (!recentlyControlled && pins.v1 !== undefined && Number(pins.v1) === 0) {
-              state.lastControlMs = Date.now();
-              fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=1`);
-            }
-          } else if (state.r2ThreshArmed && state.tempC > state.tempThreshold) {
-            state.r2LatchedOn = true;
-            state.r2On = true;
-            state.lastControlMs = Date.now();
-            saveConnConfig();
-            fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=1`);
-          } else if (!recentlyControlled && pins.v1 !== undefined) {
-            state.r2On = Number(pins.v1) !== 0;
+          } else if (!recentlyControlled) {
+            if (pins.v0 !== undefined) state.r1On = Number(pins.v0) !== 0;
+            if (pins.v1 !== undefined) state.r2On = Number(pins.v1) !== 0;
           }
         }
 
@@ -1830,14 +1860,7 @@
       if (typeof d.ldrRaw === 'number') state.ldrRaw = d.ldrRaw;
       if (typeof d.r1On === 'boolean') state.r1On = d.r1On;
       if (typeof d.r2On === 'boolean') state.r2On = d.r2On;
-      if (typeof d.r1Latched === 'boolean') {
-        state.r1LatchedOn = d.r1Latched;
-        if (d.r1Latched) { state.r1ThreshArmed = true; state.r1On = true; }
-      }
-      if (typeof d.r2Latched === 'boolean') {
-        state.r2LatchedOn = d.r2Latched;
-        if (d.r2Latched) { state.r2ThreshArmed = true; state.r2On = true; }
-      }
+      if (typeof d.manualMode === 'boolean') state.manualMode = d.manualMode;
       if (typeof d.tempThreshold === 'number') state.tempThreshold = d.tempThreshold;
       if (typeof d.lightThreshold === 'number') state.lightThreshold = d.lightThreshold;
       if (typeof d.ldrThresholdRaw === 'number') {
@@ -1873,35 +1896,51 @@
       }
 
       // 2. Apply state locally & push to Blynk Cloud
+      if (params.mode !== undefined) {
+        state.manualMode = (params.mode === 'manual');
+        if (!state.manualMode) {
+          // Returning to Auto Mode: relays immediately follow sensor thresholds
+          state.r1On = state.ldrRaw > state.ldrThresholdRaw;
+          state.r2On = state.tempC > state.tempThreshold;
+        }
+        state.lastControlMs = Date.now();
+        saveConnConfig();
+        appendCollectedLog(state.manualMode ? 'Switched to MANUAL MODE' : 'Switched to AUTO MODE');
+        if (window.location.protocol !== 'https:' && state.espIp) {
+          fetch(`http://${state.espIp}/api/control?mode=${encodeURIComponent(params.mode)}`, { cache: 'no-store' }).catch(() => {});
+        }
+        if (!state.manualMode && state.blynkToken && state.mode === 'blynk') {
+          await Promise.all([
+            fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`),
+            fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`)
+          ]);
+        }
+      }
+
       let threshChanged = false;
       if (params.tempThresh !== undefined) {
         state.tempThreshold = Number(params.tempThresh);
-        state.r2ThreshArmed = true;
-        state.r2On = state.tempC > state.tempThreshold;
-        state.r2LatchedOn = state.r2On;
         threshChanged = true;
       }
       if (params.ldrThreshRaw !== undefined) {
         state.ldrThresholdRaw = Math.min(4095, Math.max(0, Number(params.ldrThreshRaw)));
         state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
-        state.r1ThreshArmed = true;
-        state.r1On = state.ldrRaw > state.ldrThresholdRaw;
-        state.r1LatchedOn = state.r1On;
         threshChanged = true;
       } else if (params.lightThresh !== undefined) {
         state.lightThreshold = Number(params.lightThresh);
         state.ldrThresholdRaw = Math.round((state.lightThreshold / 100) * 4095);
-        state.r1ThreshArmed = true;
-        state.r1On = state.ldrRaw > state.ldrThresholdRaw;
-        state.r1LatchedOn = state.r1On;
         threshChanged = true;
       }
 
       if (threshChanged) {
+        if (!state.manualMode) {
+          state.r1On = state.ldrRaw > state.ldrThresholdRaw;
+          state.r2On = state.tempC > state.tempThreshold;
+        }
         state.lastControlMs = Date.now();
         saveConnConfig();
         appendCollectedLog(`Thresholds Applied (LDR:${state.ldrThresholdRaw}, T:${state.tempThreshold.toFixed(1)}C)`);
-        if (state.blynkToken && state.mode === 'blynk') {
+        if (!state.manualMode && state.blynkToken && state.mode === 'blynk') {
           await Promise.all([
             fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`),
             fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`)
@@ -1910,32 +1949,31 @@
       }
 
       if (params.r1 !== undefined) {
-        if (state.r1LatchedOn) {
-          state.r1On = true;
-          showBanner('R1 Latched ON — Set Threshold again to reset');
-        } else {
-          state.r1On = (params.r1 === 'toggle') ? !state.r1On : Boolean(Number(params.r1));
-          state.lastControlMs = Date.now();
-          appendCollectedLog(`Button R1 (V0) -> ${state.r1On ? 'ON' : 'OFF'}`);
-          if (state.blynkToken && state.mode === 'blynk') {
-            await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
-          }
+        state.manualMode = true; // Pressing Button R1 automatically switches to Manual Mode
+        state.r1On = (params.r1 === 'toggle') ? !state.r1On : Boolean(Number(params.r1));
+        state.lastControlMs = Date.now();
+        saveConnConfig();
+        appendCollectedLog(`Button R1 (MANUAL) -> ${state.r1On ? 'ON' : 'OFF'}`);
+        if (state.blynkToken && state.mode === 'blynk') {
+          await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
         }
       }
       if (params.r2 !== undefined) {
-        if (state.r2LatchedOn) {
-          state.r2On = true;
-          showBanner('R2 Latched ON — Set Threshold again to reset');
-        } else {
-          state.r2On = (params.r2 === 'toggle') ? !state.r2On : Boolean(Number(params.r2));
-          state.lastControlMs = Date.now();
-          appendCollectedLog(`Button R2 (V1) -> ${state.r2On ? 'ON' : 'OFF'}`);
-          if (state.blynkToken && state.mode === 'blynk') {
-            await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
-          }
+        state.manualMode = true; // Pressing Button R2 automatically switches to Manual Mode
+        state.r2On = (params.r2 === 'toggle') ? !state.r2On : Boolean(Number(params.r2));
+        state.lastControlMs = Date.now();
+        saveConnConfig();
+        appendCollectedLog(`Button R2 (MANUAL) -> ${state.r2On ? 'ON' : 'OFF'}`);
+        if (state.blynkToken && state.mode === 'blynk') {
+          await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
         }
       }
       renderUI();
+    }
+
+    function setControlMode(targetMode) {
+      sendControl({ mode: targetMode === 'manual' ? 'manual' : 'auto' });
+      showBanner(targetMode === 'manual' ? 'Manual Mode Active' : 'Auto Sensor Mode Active');
     }
 
     async function triggerBlynkSwitch(num) {
@@ -2002,8 +2040,20 @@
         (state.espIp && state.espIp !== '0.0.0.0') ? `IP: ${state.espIp}` : 'IP: 192.168.4.1';
 
       const ms = document.getElementById('kpiModeSummary');
-      ms.textContent = state.blynkOnline ? 'BLYNK + THINGSPEAK LIVE' : 'AUTO + MANUAL ACTIVE';
-      ms.style.color = '#34d399';
+      ms.textContent = state.manualMode ? 'MANUAL MODE (BUTTONS)' : 'AUTO MODE (SENSORS)';
+      ms.style.color = state.manualMode ? '#fde047' : '#34d399';
+
+      const btnAuto = document.getElementById('btnAutoMode');
+      const btnMan = document.getElementById('btnManualMode');
+      if (btnAuto) btnAuto.classList.toggle('active-auto', !state.manualMode);
+      if (btnMan) btnMan.classList.toggle('active-manual', state.manualMode);
+
+      const modePill = document.getElementById('ctrlModePill');
+      if (modePill) {
+        modePill.textContent = state.manualMode ? 'MANUAL MODE' : 'AUTO MODE';
+        modePill.style.background = state.manualMode ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)';
+        modePill.style.color = state.manualMode ? '#fde047' : '#34d399';
+      }
 
       document.getElementById('kpiBtnCounts').textContent = `Btn1(16): ${state.btn1Count} · Btn2(17): ${state.btn2Count}`;
       document.getElementById('btn1PressLabel').textContent = `Presses: ${state.btn1Count}`;
@@ -2012,20 +2062,21 @@
       // Relay Control Cards
       document.getElementById('ctrlCardR1').classList.toggle('active-r1', state.r1On);
       document.getElementById('ctrlCardR2').classList.toggle('active-r2', state.r2On);
-      document.getElementById('r1RuleDesc').textContent = state.r1LatchedOn
-        ? `LDR > ${ldrThRaw} (${state.lightThreshold}%) → R1 LATCHED ON (stays ON until threshold is set again)`
-        : `LDR > ${ldrThRaw} (${state.lightThreshold}%) → R1 turns ON & stays ON until threshold is set again`;
-      document.getElementById('r2RuleDesc').textContent = state.r2LatchedOn
-        ? `Temp > ${state.tempThreshold.toFixed(1)}°C → R2 LATCHED ON (stays ON until threshold is set again)`
-        : `Temp > ${state.tempThreshold.toFixed(1)}°C → R2 turns ON & stays ON until threshold is set again`;
+      document.getElementById('r1RuleDesc').textContent = state.manualMode
+        ? `Manual Mode active — controlled by Button R1 (press Auto Mode for sensor control)`
+        : `Auto Sensor Rule: LDR > ${ldrThRaw} (${state.lightThreshold}%) → R1 ON, else R1 OFF`;
+      document.getElementById('r2RuleDesc').textContent = state.manualMode
+        ? `Manual Mode active — controlled by Button R2 (press Auto Mode for sensor control)`
+        : `Auto Sensor Rule: Temp > ${state.tempThreshold.toFixed(1)}°C → R2 ON, else R2 OFF`;
 
+      const modeTag = state.manualMode ? 'MANUAL' : 'AUTO';
       const b1 = document.getElementById('r1ModeBadge');
-      b1.textContent = state.r1LatchedOn ? 'R1 ON · LATCHED' : (state.r1On ? 'R1 ON' : 'R1 OFF');
+      b1.textContent = `${modeTag} · ${state.r1On ? 'R1 ON' : 'R1 OFF'}`;
       b1.style.background = state.r1On ? 'rgba(245,158,11,0.22)' : 'rgba(148,163,184,0.15)';
       b1.style.color = state.r1On ? '#fde047' : '#94a3b8';
 
       const b2 = document.getElementById('r2ModeBadge');
-      b2.textContent = state.r2LatchedOn ? 'R2 ON · LATCHED' : (state.r2On ? 'R2 ON' : 'R2 OFF');
+      b2.textContent = `${modeTag} · ${state.r2On ? 'R2 ON' : 'R2 OFF'}`;
       b2.style.background = state.r2On ? 'rgba(56,189,248,0.22)' : 'rgba(148,163,184,0.15)';
       b2.style.color = state.r2On ? '#38bdf8' : '#94a3b8';
 
@@ -2170,16 +2221,7 @@
         state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
       }
       if (typeof savedCfg.tempThreshold === 'number') state.tempThreshold = savedCfg.tempThreshold;
-      if (typeof savedCfg.r1ThreshArmed === 'boolean') state.r1ThreshArmed = savedCfg.r1ThreshArmed;
-      if (typeof savedCfg.r2ThreshArmed === 'boolean') state.r2ThreshArmed = savedCfg.r2ThreshArmed;
-      if (typeof savedCfg.r1LatchedOn === 'boolean') {
-        state.r1LatchedOn = savedCfg.r1LatchedOn;
-        if (state.r1LatchedOn) state.r1On = true;
-      }
-      if (typeof savedCfg.r2LatchedOn === 'boolean') {
-        state.r2LatchedOn = savedCfg.r2LatchedOn;
-        if (state.r2LatchedOn) state.r2On = true;
-      }
+      if (typeof savedCfg.manualMode === 'boolean') state.manualMode = savedCfg.manualMode;
 
       document.getElementById('inpEspIp').value = state.espIp;
       document.getElementById('inpBlynkToken').value = state.blynkToken;
