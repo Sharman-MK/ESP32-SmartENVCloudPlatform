@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP32 Smart Environment Dashboard — Live IP &amp; GitHub Cloud</title>
+  <title>ESP32 Home Automation — Auto/Manual Control, Blynk &amp; ThingSpeak</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -138,29 +138,29 @@
       }
     }
 
-    .mode-seg {
-      display: inline-flex;
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 3px;
+    /* Floating Toast Notification */
+    .toast-banner {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1.5px solid var(--primary);
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: 0 12px 28px rgba(2, 6, 23, 0.65);
+      transform: translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
     }
 
-    .mode-seg button {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 6px 11px;
-      border-radius: 7px;
-      cursor: pointer;
-      transition: 0.18s;
-    }
-
-    .mode-seg button.active {
-      background: var(--primary);
-      color: #fff;
+    .toast-banner.show {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     /* Tabs */
@@ -534,10 +534,58 @@
       color: var(--muted);
     }
 
-    .relay-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
+    .relay-right-ctrl {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    /* Interactive Manual ON/OFF Toggle Switch */
+    .manual-switch {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1.5px solid #475569;
+      background: #0b1120;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .manual-switch::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #94a3b8;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .manual-switch.on-r1 {
+      background: rgba(245, 158, 11, 0.28);
+      border-color: #f59e0b;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+    }
+
+    .manual-switch.on-r1::after {
+      transform: translateX(21px);
+      background: #fde047;
+    }
+
+    .manual-switch.on-r2 {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+
+    .manual-switch.on-r2::after {
+      transform: translateX(21px);
+      background: #38bdf8;
     }
 
     .thresh-bar {
@@ -628,7 +676,7 @@
       background: #020617;
       border-radius: 3px;
       box-shadow: 0 0 20px rgba(56, 189, 248, 0.16);
-      cursor: pointer;
+      cursor: default;
     }
 
     /* Tactile Push Buttons Pin 16 & Pin 17 */
@@ -648,6 +696,33 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .tactile-card.latched-r1 {
+      border-color: #f59e0b;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.2);
+    }
+
+    .tactile-card.latched-r2 {
+      border-color: #38bdf8;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.2);
+    }
+
+    .latch-chip {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 5px;
+      margin-top: 4px;
+      background: rgba(148, 163, 184, 0.14);
+      color: #94a3b8;
+    }
+
+    .latch-chip.on {
+      background: rgba(16, 185, 129, 0.22);
+      color: #34d399;
     }
 
     .push-cap {
@@ -892,7 +967,7 @@
           Auto-connects to UTS Wi-Fi (<code>http://esp32.local</code>) or Offline Hotspot <code>ESP32_Monitor</code> (<code>http://192.168.4.1</code>).
         </div>
         <div class="mixed-warn" id="httpsMixedWarn">
-          <strong>HTTPS GitHub Pages Tip:</strong> On <code>https://*.github.io</code>, switch to <strong>☁️ Blynk Cloud</strong> on the right for 100% HTTPS worldwide live data &amp; relay control (or allow <em>Insecure content</em> in browser Site Settings for local LAN IP).
+          <strong>HTTPS GitHub Pages Tip:</strong> On <code>https://*.github.io</code>, click <strong>Connect Blynk</strong> on the right for 100% HTTPS worldwide live relay control (or allow <em>Insecure content</em> in browser Site Settings for local LAN IP).
         </div>
       </div>
 
@@ -919,7 +994,7 @@
         <div class="card">
           <div class="kpi-head">
             <span>LDR LIGHT SENSOR</span>
-            <span class="pin-tag">Pin 36 · Blynk V4 / TS F3</span>
+            <span class="pin-tag">Pin 36 · TS Field 3</span>
           </div>
           <div class="kpi-val">
             <span id="kpiLight">54</span><span class="kpi-unit">%</span>
@@ -938,7 +1013,7 @@
         <div class="card">
           <div class="kpi-head">
             <span>DHT22 TEMPERATURE</span>
-            <span class="pin-tag">Pin 32 · Blynk V2 / TS F1</span>
+            <span class="pin-tag">Pin 32 · TS Field 1</span>
           </div>
           <div class="kpi-val">
             <span id="kpiTemp">25.4</span><span class="kpi-unit">°C</span>
@@ -958,7 +1033,7 @@
         <div class="card">
           <div class="kpi-head">
             <span>DHT22 HUMIDITY</span>
-            <span class="pin-tag">Pin 32 · Blynk V3 / TS F2</span>
+            <span class="pin-tag">Pin 32 · TS Field 2</span>
           </div>
           <div class="kpi-val">
             <span id="kpiHum">66.2</span><span class="kpi-unit">% RH</span>
@@ -1013,10 +1088,15 @@
             <div class="relay-top">
               <div>
                 <h4>Relay 1 (R1 — Pin 13) · Blynk Switch 1 (V0) · TS Field 4</h4>
-                <p id="r1RuleDesc">LDR &gt; 2000 (&gt; 49%) &rarr; R1 ON, below &rarr; R1 OFF (works with Button R1)</p>
+                <p id="r1RuleDesc">Auto Sensor Rule: LDR &gt; 2000 (49%) &rarr; R1 ON, else R1 OFF</p>
               </div>
-              <span class="pill-tag" id="r1ModeBadge"
-                style="background:rgba(16,185,129,0.18);color:#34d399;">ON</span>
+              <div class="relay-right-ctrl">
+                <span class="pill-tag" id="r1ModeBadge"
+                  style="background:rgba(16,185,129,0.18);color:#34d399;">AUTO · R1 OFF</span>
+                <button type="button" class="manual-switch" id="swManualR1" onclick="pressHardwareButton(1)"
+                  title="Click to toggle R1 in Manual Mode (stays ON until turned OFF or Auto Mode)"
+                  aria-label="Toggle Relay 1"></button>
+              </div>
             </div>
           </div>
 
@@ -1025,10 +1105,15 @@
             <div class="relay-top">
               <div>
                 <h4>Relay 2 (R2 — Pin 12) · Blynk Switch 2 (V1) · TS Field 5</h4>
-                <p id="r2RuleDesc">Temp &gt; 25.0°C &rarr; R2 ON, below &rarr; R2 OFF (works with Button R2)</p>
+                <p id="r2RuleDesc">Auto Sensor Rule: Temp &gt; 25.0°C &rarr; R2 ON, else R2 OFF</p>
               </div>
-              <span class="pill-tag" id="r2ModeBadge"
-                style="background:rgba(16,185,129,0.18);color:#34d399;">ON</span>
+              <div class="relay-right-ctrl">
+                <span class="pill-tag" id="r2ModeBadge"
+                  style="background:rgba(16,185,129,0.18);color:#34d399;">AUTO · R2 OFF</span>
+                <button type="button" class="manual-switch" id="swManualR2" onclick="pressHardwareButton(2)"
+                  title="Click to toggle R2 in Manual Mode (stays ON until turned OFF or Auto Mode)"
+                  aria-label="Toggle Relay 2"></button>
+              </div>
             </div>
           </div>
 
@@ -1036,11 +1121,13 @@
           <div class="thresh-bar">
             <div>
               <label for="inpLightThresh">LDR R1 Threshold (% or 0–4095)</label>
-              <input type="number" id="inpLightThresh" min="1" max="4095" step="1" value="2000" />
+              <input type="number" id="inpLightThresh" min="1" max="4095" step="1" value="2000"
+                onkeydown="if(event.key==='Enter') applyThresholds()" />
             </div>
             <div>
               <label for="inpTempThresh">Temp R2 Threshold (°C)</label>
-              <input type="number" id="inpTempThresh" min="0" max="80" step="0.5" value="25.0" />
+              <input type="number" id="inpTempThresh" min="0" max="80" step="0.5" value="25.0"
+                onkeydown="if(event.key==='Enter') applyThresholds()" />
             </div>
             <button class="btn btn-outline" onclick="applyThresholds()">Apply Thresholds</button>
           </div>
@@ -1066,24 +1153,30 @@
 
           <!-- Push Buttons Pin 16 & Pin 17 -->
           <div class="hw-buttons">
-            <div class="tactile-card">
+            <div class="tactile-card" id="tactileCardR1">
               <div>
                 <div style="font-size:13px;font-weight:700;">Button R1 (<code>Pin 16</code>)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Press &rarr; Button R1 (ON/OFF)</div>
-                <div style="font-size:11px;color:#93c5fd;margin-top:2px;" id="btn1PressLabel">Presses: 0</div>
+                <div style="font-size:11.5px;color:var(--muted);">Click &rarr; Stays ON until OFF or Auto</div>
+                <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                  <span class="latch-chip" id="btn1StateChip">AUTO · OFF</span>
+                  <span style="font-size:11px;color:#93c5fd;margin-top:3px;" id="btn1PressLabel">Presses: 0</span>
+                </div>
               </div>
-              <button class="push-cap" onclick="pressHardwareButton(1)"
-                title="Trigger Button R1"></button>
+              <button type="button" class="push-cap" onclick="pressHardwareButton(1)"
+                title="Click Button R1 (switches to Manual Mode & latches ON/OFF)"></button>
             </div>
 
-            <div class="tactile-card">
+            <div class="tactile-card" id="tactileCardR2">
               <div>
                 <div style="font-size:13px;font-weight:700;">Button R2 (<code>Pin 17</code>)</div>
-                <div style="font-size:11.5px;color:var(--muted);">Press &rarr; Button R2 (ON/OFF)</div>
-                <div style="font-size:11px;color:#93c5fd;margin-top:2px;" id="btn2PressLabel">Presses: 0</div>
+                <div style="font-size:11.5px;color:var(--muted);">Click &rarr; Stays ON until OFF or Auto</div>
+                <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                  <span class="latch-chip" id="btn2StateChip">AUTO · OFF</span>
+                  <span style="font-size:11px;color:#93c5fd;margin-top:3px;" id="btn2PressLabel">Presses: 0</span>
+                </div>
               </div>
-              <button class="push-cap blue" onclick="pressHardwareButton(2)"
-                title="Trigger Button R2"></button>
+              <button type="button" class="push-cap blue" onclick="pressHardwareButton(2)"
+                title="Click Button R2 (switches to Manual Mode & latches ON/OFF)"></button>
             </div>
           </div>
 
@@ -1136,9 +1229,9 @@
         <div class="section-title">
           <span>📈 Collected Real-Time Sensor History Chart</span>
           <div class="chart-legend">
-            <span><i class="leg-dot" style="background:#f43f5e;"></i>Temp (°C) [Rule &gt; 24°C]</span>
+            <span><i class="leg-dot" style="background:#f43f5e;"></i><span id="legTempRule">Temp (°C) [Rule &gt; 25.0°C]</span></span>
             <span><i class="leg-dot" style="background:#38bdf8;"></i>Humidity (%)</span>
-            <span><i class="leg-dot" style="background:#facc15;"></i>Light (%) [Rule &lt; 40%]</span>
+            <span><i class="leg-dot" style="background:#facc15;"></i><span id="legLightRule">Light (%) [Rule &gt; 2000 / 49%]</span></span>
           </div>
         </div>
         <div class="chart-wrap">
@@ -1190,8 +1283,16 @@
             </p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="logDateFilter" onchange="renderLogTables(true)"
+              style="background:#0b1120;border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:8px;font-size:12px;">
+              <option value="all">All Records</option>
+              <option value="events">Control &amp; Mode Events</option>
+              <option value="today">Today Only</option>
+              <option value="yesterday">Yesterday Only</option>
+            </select>
             <button class="btn btn-green" onclick="captureManualRow()">+ Record Snapshot</button>
             <button class="btn btn-outline" onclick="exportCsv()">⬇ Download .CSV</button>
+            <button class="btn btn-outline" onclick="exportJsonSnapshot()">⬇ Export .JSON</button>
             <button class="btn btn-rose" onclick="clearCollectedData()">🗑 Clear</button>
           </div>
         </div>
@@ -1242,6 +1343,8 @@
 
   </main>
 
+  <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+
   <script>
     // ========================================================================
     // PUBLIC GITHUB PAGES DEFAULT CONFIGURATION
@@ -1260,6 +1363,7 @@
 
     const state = {
       mode: 'blynk',    // 'ip' | 'blynk'
+      activeTab: 'dashboard',
       espIp: '192.168.4.1',
       blynkToken: 'GCpqNk8PODnfv9sGSPTZPqlu3Z2djQCD',
       blynkHost: 'sgp1.blynk.cloud',
@@ -1275,16 +1379,20 @@
       ldrRaw: 2211,
       r1On: false,
       r2On: false,
-      manualMode: false, // false = AUTO (sensor control), true = MANUAL (button control)
+      manualMode: false, // false = AUTO (sensor latch), true = MANUAL (button latch)
+      r1AutoLatched: false,
+      r2AutoLatched: false,
+      manualTargetR1: null,
+      manualTargetR2: null,
+      blynkSyncedV0: false,
+      blynkSyncedV1: false,
       tempThreshold: 25.0,
       lightThreshold: 49,
       ldrThresholdRaw: 2000,
       lastSerialSeq: 0,
       btn1Count: 0,
       btn2Count: 0,
-      oledScreen: 0,
-      banner: '',
-      bannerUntil: 0,
+      toastTimer: null,
       pollTimer: null
     };
 
@@ -1293,18 +1401,8 @@
 
     // ========================================================================
     // TRUE 128x64 1-BIT PIXEL FRAMEBUFFER SSD1306 U8G2 OLED RENDERER
-    // Executes the exact same pixel coordinates, XBM icons, bitmap font,
-    // and pill switches as drawHomeScreen() / drawSettingsScreen() in .ino!
+    // Matches drawOled() in ESP32_SmartEnv_Cloud.ino pixel-for-pixel
     // ========================================================================
-    const ICON_TEMP_XBM = [
-      0xE0, 0x01, 0x60, 0x07, 0x20, 0x3B, 0x60, 0x22, 0x20, 0x3A, 0xE0, 0x0A, 0xE0, 0x3A, 0xA0, 0x02,
-      0xA0, 0x3A, 0xA0, 0x03, 0xB0, 0x0D, 0xF0, 0x05, 0xF0, 0x05, 0x20, 0x02, 0xC0, 0x01, 0x00, 0x00
-    ];
-    const ICON_LED_XBM = [
-      0x00, 0x00, 0xC0, 0x03, 0x60, 0x06, 0xB0, 0x0F, 0xD0, 0x0F, 0xD0, 0x0F, 0xD0, 0x0F, 0xF0, 0x0F,
-      0x00, 0x00, 0xF8, 0x1F, 0xF8, 0x1F, 0x00, 0x00, 0x60, 0x06, 0x60, 0x06, 0x60, 0x06, 0x00, 0x00
-    ];
-
     // Standard GLCD 5x7 column-major bitmap font (bit 0 = top row, bit 6 = bottom row)
     const FONT_5X7 = {
       ' ': [0x00, 0x00, 0x00, 0x00, 0x00], '%': [0x23, 0x13, 0x08, 0x64, 0x62],
@@ -1343,19 +1441,6 @@
     const OLED_SCALE = 4; // 128x64 -> 512x256 true 4x dot-matrix scaling
     const oledFb = new Uint8Array(128 * 64);
 
-    // Click directly on R1 or R2 pill switches inside the virtual OLED!
-    oledCanvas.addEventListener('click', (ev) => {
-      const rect = oledCanvas.getBoundingClientRect();
-      const ox = ((ev.clientX - rect.left) / rect.width) * 128;
-      const oy = ((ev.clientY - rect.top) / rect.height) * 64;
-      if (state.oledScreen === 0 && oy >= 32 && oy <= 62) {
-        if (ox >= 4 && ox <= 62) sendControl({ r1: 'toggle' });
-        else if (ox >= 72 && ox <= 126) sendControl({ r2: 'toggle' });
-      } else if (oy <= 11) {
-        sendControl({ screen: 'toggle' });
-      }
-    });
-
     function fbClear() { oledFb.fill(0); }
 
     function fbSet(x, y, val = 1) {
@@ -1366,20 +1451,6 @@
 
     function fbHLine(x, y, w, val = 1) {
       for (let i = 0; i < w; i++) fbSet(x + i, y, val);
-    }
-
-    function fbVLine(x, y, h, val = 1) {
-      for (let i = 0; i < h; i++) fbSet(x, y + i, val);
-    }
-
-    function fbDrawXbmp(x0, y0, w, h, bytes) {
-      const rowBytes = Math.ceil(w / 8);
-      for (let ry = 0; ry < h; ry++) {
-        for (let rx = 0; rx < w; rx++) {
-          const b = bytes[ry * rowBytes + (rx >> 3)];
-          if ((b >> (rx & 7)) & 1) fbSet(x0 + rx, y0 + ry, 1);
-        }
-      }
     }
 
     // Bitmap text renderer: advance=6 mimics u8g2_font_6x10_tf, advance=5 mimics u8g2_font_5x7/5x8
@@ -1404,43 +1475,6 @@
           }
         }
         cx += advance;
-      }
-    }
-
-    function fbDrawDisc(cx, cy, r, val = 1) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy <= r * r + 1) fbSet(cx + dx, cy + dy, val);
-        }
-      }
-    }
-
-    // Exact U8g2 pill switch at (x, y, 22, 10, 4) matching drawRelayPillSwitch() in .ino
-    function fbDrawPillSwitch(x, y, isOn) {
-      const w = 22, h = 10;
-      if (isOn) {
-        // Filled rounded pill box (w=22, h=10, r=4)
-        for (let ry = 0; ry < h; ry++) {
-          let inset = 0;
-          if (ry === 0 || ry === 9) inset = 3;
-          else if (ry === 1 || ry === 8) inset = 1;
-          else if (ry === 2 || ry === 7) inset = 1;
-          for (let rx = inset; rx < w - inset; rx++) fbSet(x + rx, y + ry, 1);
-        }
-        // Cutout 3px knob on RIGHT (x + 16, y + 5)
-        fbDrawDisc(x + 16, y + 5, 3, 0);
-      } else {
-        // Outline rounded pill frame (w=22, h=10, r=4)
-        fbHLine(x + 3, y, w - 6, 1);
-        fbHLine(x + 3, y + h - 1, w - 6, 1);
-        fbVLine(x, y + 3, h - 6, 1);
-        fbVLine(x + w - 1, y + 3, h - 6, 1);
-        fbSet(x + 1, y + 2, 1); fbSet(x + 2, y + 1, 1);
-        fbSet(x + w - 2, y + 2, 1); fbSet(x + w - 3, y + 1, 1);
-        fbSet(x + 1, y + h - 3, 1); fbSet(x + 2, y + h - 2, 1);
-        fbSet(x + w - 2, y + h - 3, 1); fbSet(x + w - 3, y + h - 2, 1);
-        // Solid 3px knob on LEFT (x + 5, y + 5) -> matches DisplayKit (14,51) & (85,51)!
-        fbDrawDisc(x + 5, y + 5, 3, 1);
       }
     }
 
@@ -1486,10 +1520,13 @@
       }
     }
 
-    function showBanner(text, ms = 2400) {
-      state.banner = text;
-      state.bannerUntil = Date.now() + ms;
-      renderUI();
+    function showBanner(text, ms = 2600) {
+      const el = document.getElementById('toastBanner');
+      if (!el) return;
+      el.textContent = text;
+      el.classList.add('show');
+      if (state.toastTimer) clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => el.classList.remove('show'), ms);
     }
 
     function setConnectionStatus(label, level = 'ok') {
@@ -1571,7 +1608,7 @@
       }
     }
 
-    function renderLogTables() {
+    function renderLogTables(forceFull = false) {
       document.getElementById('logCountBadge').textContent = collectedLogs.length;
       document.getElementById('kpiCollectedTotal').textContent = `${collectedLogs.length} records`;
 
@@ -1591,7 +1628,9 @@
         </tr>
       `).join('');
 
-      // Full dataset tab (supports All / Yesterday / Today filter)
+      // Only rebuild 200-row full dataset table when Tab 2 is visible (or forced)
+      if (!forceFull && state.activeTab !== 'logs') return;
+
       const filterEl = document.getElementById('logDateFilter');
       const filterVal = filterEl ? filterEl.value : 'all';
       const todayD = new Date();
@@ -1600,6 +1639,7 @@
       const yestPrefix  = `${yestD.getFullYear()}-${pad2(yestD.getMonth() + 1)}-${pad2(yestD.getDate())}`;
 
       const filtered = collectedLogs.filter(r => {
+        if (filterVal === 'events') return !/^1s /i.test(String(r.event || ''));
         if (filterVal === 'today') return String(r.timestamp || '').startsWith(todayPrefix);
         if (filterVal === 'yesterday') return String(r.timestamp || '').startsWith(yestPrefix);
         return true;
@@ -1676,7 +1716,17 @@
     // DIRECT ESP32 IP ENGINE + BLYNK CLOUD HTTPS ENGINE
     // ========================================================================
     function cleanIpHost(raw) {
-      return raw.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+      return String(raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    }
+
+    async function fetchWithTimeout(url, timeoutMs = 2200) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        return await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     function saveConnConfig() {
@@ -1687,7 +1737,11 @@
           blynkToken: state.blynkToken,
           ldrThresholdRaw: state.ldrThresholdRaw,
           tempThreshold: state.tempThreshold,
-          manualMode: state.manualMode
+          manualMode: state.manualMode,
+          r1AutoLatched: state.r1AutoLatched,
+          r2AutoLatched: state.r2AutoLatched,
+          manualTargetR1: state.manualTargetR1,
+          manualTargetR2: state.manualTargetR2
         }));
       } catch (_) { }
     }
@@ -1730,7 +1784,7 @@
       if (state.mode !== 'ip' || !state.espIp) return;
       const t0 = performance.now();
       try {
-        const res = await fetch(`http://${state.espIp}/api/status`, { cache: 'no-store' });
+        const res = await fetchWithTimeout(`http://${state.espIp}/api/status`, 2200);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const d = await res.json();
         const pingMs = Math.round(performance.now() - t0);
@@ -1744,7 +1798,7 @@
         state.connected = false;
         if (window.location.protocol === 'https:') {
           document.getElementById('httpsMixedWarn').style.display = 'block';
-          setConnectionStatus(`HTTPS Mixed Content blocked http://${state.espIp} — click ☁️ Blynk Cloud!`, 'warn');
+          setConnectionStatus(`HTTPS Mixed Content blocked http://${state.espIp} — click Connect Blynk!`, 'warn');
         } else {
           setConnectionStatus(`Cannot reach ESP32 at http://${state.espIp} — check Wi-Fi / Hotspot`, 'err');
         }
@@ -1773,7 +1827,7 @@
       const hosts = [state.blynkHost, state.blynkHost === 'sgp1.blynk.cloud' ? 'blynk.cloud' : 'sgp1.blynk.cloud'];
       for (const h of hosts) {
         try {
-          const res = await fetch(`https://${h}/external/api/${pathAndQuery}`, { cache: 'no-store' });
+          const res = await fetchWithTimeout(`https://${h}/external/api/${pathAndQuery}`, 3000);
           if (res.ok) {
             state.blynkHost = h;
             return res;
@@ -1805,20 +1859,78 @@
           }
 
           const recentlyControlled = (Date.now() - state.lastControlMs) < 3000;
+          const cloudV0 = pins.v0 !== undefined ? (Number(pins.v0) !== 0) : state.r1On;
+          const cloudV1 = pins.v1 !== undefined ? (Number(pins.v1) !== 0) : state.r2On;
 
-          if (!state.manualMode && !hwOnline) {
-            // Auto Mode (sensor-driven ON/OFF when ESP32 hardware is offline)
-            const prev1 = state.r1On, prev2 = state.r2On;
-            state.r1On = state.ldrRaw > state.ldrThresholdRaw;
-            state.r2On = state.tempC > state.tempThreshold;
-            if (!recentlyControlled && (state.r1On !== prev1 || state.r2On !== prev2)) {
-              state.lastControlMs = Date.now();
-              fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
-              fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
+          if (state.manualMode) {
+            // MANUAL MODE: Relay stays ON (or OFF) until explicitly toggled OFF or switched back to Auto Mode!
+            if (state.manualTargetR1 !== null) {
+              if (cloudV0 === state.manualTargetR1) {
+                state.blynkSyncedV0 = true;
+                state.r1On = state.manualTargetR1;
+              } else if (state.blynkSyncedV0 && !recentlyControlled) {
+                // User changed Switch 1 from Blynk Mobile/Console after sync was confirmed
+                state.manualTargetR1 = cloudV0;
+                state.r1On = cloudV0;
+                saveConnConfig();
+              } else {
+                // Hold manual state steady; re-push to Blynk if stale after guard window
+                state.r1On = state.manualTargetR1;
+                if (!recentlyControlled) {
+                  state.lastControlMs = Date.now();
+                  fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
+                }
+              }
+            } else if (!recentlyControlled) {
+              state.r1On = cloudV0;
             }
-          } else if (!recentlyControlled) {
-            if (pins.v0 !== undefined) state.r1On = Number(pins.v0) !== 0;
-            if (pins.v1 !== undefined) state.r2On = Number(pins.v1) !== 0;
+
+            if (state.manualTargetR2 !== null) {
+              if (cloudV1 === state.manualTargetR2) {
+                state.blynkSyncedV1 = true;
+                state.r2On = state.manualTargetR2;
+              } else if (state.blynkSyncedV1 && !recentlyControlled) {
+                // User changed Switch 2 from Blynk Mobile/Console after sync was confirmed
+                state.manualTargetR2 = cloudV1;
+                state.r2On = cloudV1;
+                saveConnConfig();
+              } else {
+                state.r2On = state.manualTargetR2;
+                if (!recentlyControlled) {
+                  state.lastControlMs = Date.now();
+                  fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
+                }
+              }
+            } else if (!recentlyControlled) {
+              state.r2On = cloudV1;
+            }
+          } else {
+            // AUTO MODE: Once sensor exceeds threshold, relay turns ON and STAYS ON forever!
+            let latchedNow = false;
+            if (state.ldrRaw > state.ldrThresholdRaw && !state.r1AutoLatched) {
+              state.r1AutoLatched = true;
+              latchedNow = true;
+            }
+            if (state.tempC > state.tempThreshold && !state.r2AutoLatched) {
+              state.r2AutoLatched = true;
+              latchedNow = true;
+            }
+
+            state.r1On = state.r1AutoLatched;
+            state.r2On = state.r2AutoLatched;
+            if (latchedNow) saveConnConfig();
+
+            // Keep Blynk V0/V1 synced to the latched Auto state so cloud polling never turns it off
+            if (!recentlyControlled) {
+              if (cloudV0 !== state.r1AutoLatched) {
+                state.lastControlMs = Date.now();
+                fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1AutoLatched ? 1 : 0}`);
+              }
+              if (cloudV1 !== state.r2AutoLatched) {
+                state.lastControlMs = Date.now();
+                fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2AutoLatched ? 1 : 0}`);
+              }
+            }
           }
         }
 
@@ -1827,12 +1939,12 @@
         renderUI();
         setConnectionStatus(
           hwOnline
-            ? `Blynk Cloud Live (ESP32 Online · ${state.espIp || 'TMPL68qnfeq_C'})`
-            : 'Blynk Cloud Connected (Waiting for ESP32 Wi-Fi / Datastreams V0–V4)',
+            ? `Blynk Cloud Live (ESP32 Online · ${state.manualMode ? 'MANUAL' : 'AUTO'})`
+            : `Blynk Cloud Connected (ESP32 Offline · ${state.manualMode ? 'MANUAL' : 'AUTO'})`,
           hwOnline ? 'ok' : 'warn'
         );
       } catch (err) {
-        setConnectionStatus('Blynk Cloud error — verify token & V0–V4 datastreams in Blynk Console', 'err');
+        setConnectionStatus('Blynk Cloud error — verify token in Blynk Console', 'err');
       }
     }
 
@@ -1858,17 +1970,29 @@
       if (typeof d.dhtValid === 'boolean') state.dhtValid = d.dhtValid;
       if (typeof d.lightPct === 'number') state.lightPct = d.lightPct;
       if (typeof d.ldrRaw === 'number') state.ldrRaw = d.ldrRaw;
-      if (typeof d.r1On === 'boolean') state.r1On = d.r1On;
-      if (typeof d.r2On === 'boolean') state.r2On = d.r2On;
-      if (typeof d.manualMode === 'boolean') state.manualMode = d.manualMode;
+
+      const recentlyControlled = (Date.now() - state.lastControlMs) < 1200;
+      if (!recentlyControlled || eventLabel !== '1s Live') {
+        if (typeof d.manualMode === 'boolean') state.manualMode = d.manualMode;
+        if (typeof d.r1AutoLatched === 'boolean') state.r1AutoLatched = d.r1AutoLatched;
+        if (typeof d.r2AutoLatched === 'boolean') state.r2AutoLatched = d.r2AutoLatched;
+        if (typeof d.r1On === 'boolean') {
+          state.r1On = (!state.manualMode && state.r1AutoLatched) ? true : d.r1On;
+          state.manualTargetR1 = state.manualMode ? state.r1On : null;
+        }
+        if (typeof d.r2On === 'boolean') {
+          state.r2On = (!state.manualMode && state.r2AutoLatched) ? true : d.r2On;
+          state.manualTargetR2 = state.manualMode ? state.r2On : null;
+        }
+      }
       if (typeof d.tempThreshold === 'number') state.tempThreshold = d.tempThreshold;
       if (typeof d.lightThreshold === 'number') state.lightThreshold = d.lightThreshold;
       if (typeof d.ldrThresholdRaw === 'number') {
         state.ldrThresholdRaw = d.ldrThresholdRaw;
         state.lightThreshold = Math.min(100, Math.max(0, Math.round((d.ldrThresholdRaw / 4095) * 100)));
       }
-      if (typeof d.btn1Count === 'number') state.btn1Count = d.btn1Count;
-      if (typeof d.btn2Count === 'number') state.btn2Count = d.btn2Count;
+      if (typeof d.btn1Count === 'number') state.btn1Count = Math.max(state.btn1Count, d.btn1Count);
+      if (typeof d.btn2Count === 'number') state.btn2Count = Math.max(state.btn2Count, d.btn2Count);
 
       syncThresholdInputs();
       appendCollectedLog(eventLabel);
@@ -1876,122 +2000,159 @@
     }
 
     // ========================================================================
-    // UNIFIED CONTROL DISPATCHER (ESP32 IP / BLYNK CLOUD)
+    // UNIFIED CONTROL DISPATCHER (OPTIMISTIC + IDEMPOTENT + ZERO HANG)
     // ========================================================================
     async function sendControl(params) {
-      // 1. Direct ESP32 IP REST API
-      if (state.mode === 'ip' && state.espIp) {
-        const qs = new URLSearchParams(params).toString();
-        try {
-          const res = await fetch(`http://${state.espIp}/api/control?${qs}`, { cache: 'no-store' });
-          if (res.ok) {
-            const d = await res.json();
-            applyRemoteStatusJson(d, state.espIp, 'Button Control');
-            return;
-          }
-        } catch (_) {
-          setConnectionStatus(`Control failed to reach http://${state.espIp}`, 'err');
-          return;
-        }
-      }
+      const outParams = { ...params };
+      let eventMsg = 'Control Action';
 
-      // 2. Apply state locally & push to Blynk Cloud
+      // 1. Resolve exact deterministic state transitions immediately (0ms UI latency!)
       if (params.mode !== undefined) {
         state.manualMode = (params.mode === 'manual');
         if (!state.manualMode) {
-          // Returning to Auto Mode: relays immediately follow sensor thresholds
-          state.r1On = state.ldrRaw > state.ldrThresholdRaw;
-          state.r2On = state.tempC > state.tempThreshold;
-        }
-        state.lastControlMs = Date.now();
-        saveConnConfig();
-        appendCollectedLog(state.manualMode ? 'Switched to MANUAL MODE' : 'Switched to AUTO MODE');
-        if (window.location.protocol !== 'https:' && state.espIp) {
-          fetch(`http://${state.espIp}/api/control?mode=${encodeURIComponent(params.mode)}`, { cache: 'no-store' }).catch(() => {});
-        }
-        if (!state.manualMode && state.blynkToken && state.mode === 'blynk') {
-          await Promise.all([
-            fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`),
-            fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`)
-          ]);
+          state.manualTargetR1 = null;
+          state.manualTargetR2 = null;
+          state.blynkSyncedV0 = false;
+          state.blynkSyncedV1 = false;
+          state.r1AutoLatched = state.ldrRaw > state.ldrThresholdRaw;
+          state.r2AutoLatched = state.tempC > state.tempThreshold;
+          state.r1On = state.r1AutoLatched;
+          state.r2On = state.r2AutoLatched;
+          eventMsg = 'Switched to AUTO MODE';
+        } else {
+          state.manualTargetR1 = state.r1On;
+          state.manualTargetR2 = state.r2On;
+          state.blynkSyncedV0 = false;
+          state.blynkSyncedV1 = false;
+          eventMsg = 'Switched to MANUAL MODE';
         }
       }
 
       let threshChanged = false;
       if (params.tempThresh !== undefined) {
         state.tempThreshold = Number(params.tempThresh);
+        state.r2AutoLatched = state.tempC > state.tempThreshold;
         threshChanged = true;
       }
       if (params.ldrThreshRaw !== undefined) {
         state.ldrThresholdRaw = Math.min(4095, Math.max(0, Number(params.ldrThreshRaw)));
         state.lightThreshold = Math.min(100, Math.max(0, Math.round((state.ldrThresholdRaw / 4095) * 100)));
+        state.r1AutoLatched = state.ldrRaw > state.ldrThresholdRaw;
         threshChanged = true;
       } else if (params.lightThresh !== undefined) {
         state.lightThreshold = Number(params.lightThresh);
         state.ldrThresholdRaw = Math.round((state.lightThreshold / 100) * 4095);
+        state.r1AutoLatched = state.ldrRaw > state.ldrThresholdRaw;
         threshChanged = true;
       }
 
       if (threshChanged) {
         if (!state.manualMode) {
-          state.r1On = state.ldrRaw > state.ldrThresholdRaw;
-          state.r2On = state.tempC > state.tempThreshold;
+          state.r1On = state.r1AutoLatched;
+          state.r2On = state.r2AutoLatched;
         }
-        state.lastControlMs = Date.now();
-        saveConnConfig();
-        appendCollectedLog(`Thresholds Applied (LDR:${state.ldrThresholdRaw}, T:${state.tempThreshold.toFixed(1)}C)`);
-        if (!state.manualMode && state.blynkToken && state.mode === 'blynk') {
+        eventMsg = `Thresholds Applied (LDR:${state.ldrThresholdRaw}, T:${state.tempThreshold.toFixed(1)}C)`;
+      }
+
+      if (params.r1 !== undefined) {
+        const nextR1 = (params.r1 === 'toggle') ? !state.r1On : Boolean(Number(params.r1));
+        state.manualMode = true; // Pressing Button R1 automatically switches to Manual Mode
+        state.r1On = nextR1;
+        state.manualTargetR1 = nextR1;
+        state.blynkSyncedV0 = false;
+        if (state.manualTargetR2 === null) state.manualTargetR2 = state.r2On;
+        outParams.r1 = nextR1 ? 1 : 0; // Idempotent 1/0 prevents double-toggle race!
+        eventMsg = `Button R1 (MANUAL) -> ${nextR1 ? 'ON' : 'OFF'}`;
+        showBanner(nextR1
+          ? 'Manual Mode: R1 ON (stays ON until turned OFF or Auto Mode)'
+          : 'Manual Mode: R1 turned OFF');
+      }
+
+      if (params.r2 !== undefined) {
+        const nextR2 = (params.r2 === 'toggle') ? !state.r2On : Boolean(Number(params.r2));
+        state.manualMode = true; // Pressing Button R2 automatically switches to Manual Mode
+        state.r2On = nextR2;
+        state.manualTargetR2 = nextR2;
+        state.blynkSyncedV1 = false;
+        if (state.manualTargetR1 === null) state.manualTargetR1 = state.r1On;
+        outParams.r2 = nextR2 ? 1 : 0; // Idempotent 1/0 prevents double-toggle race!
+        eventMsg = `Button R2 (MANUAL) -> ${nextR2 ? 'ON' : 'OFF'}`;
+        showBanner(nextR2
+          ? 'Manual Mode: R2 ON (stays ON until turned OFF or Auto Mode)'
+          : 'Manual Mode: R2 turned OFF');
+      }
+
+      state.lastControlMs = Date.now();
+      saveConnConfig();
+      renderUI();
+
+      // 2. Direct ESP32 IP REST API (fast 2.2s timeout; falls back to local/Blynk if offline!)
+      if (state.mode === 'ip' && state.espIp) {
+        const qs = new URLSearchParams(outParams).toString();
+        try {
+          const res = await fetchWithTimeout(`http://${state.espIp}/api/control?${qs}`, 2200);
+          if (res.ok) {
+            const d = await res.json();
+            applyRemoteStatusJson(d, state.espIp, eventMsg);
+            return;
+          }
+        } catch (_) {
+          setConnectionStatus(`ESP32 IP ${state.espIp} unreachable — state held in dashboard`, 'warn');
+        }
+      }
+
+      appendCollectedLog(eventMsg);
+
+      // 3. Best-effort LAN sync when switching Auto/Manual mode over HTTP/local file
+      if (params.mode !== undefined && window.location.protocol !== 'https:') {
+        const hosts = [...new Set([state.espIp, 'esp32.local'].filter(Boolean))];
+        hosts.forEach(h => {
+          fetchWithTimeout(`http://${h}/api/control?mode=${encodeURIComponent(params.mode)}`, 1500).catch(() => {});
+        });
+      }
+
+      // 4. Sync Blynk Cloud (V0 / V1)
+      if (state.blynkToken && (state.mode === 'blynk' || !state.connected)) {
+        if (outParams.r1 !== undefined) {
+          await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
+        }
+        if (outParams.r2 !== undefined) {
+          await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
+        }
+        if (!state.manualMode && (params.mode === 'auto' || threshChanged)) {
           await Promise.all([
             fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`),
             fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`)
           ]);
         }
       }
-
-      if (params.r1 !== undefined) {
-        state.manualMode = true; // Pressing Button R1 automatically switches to Manual Mode
-        state.r1On = (params.r1 === 'toggle') ? !state.r1On : Boolean(Number(params.r1));
-        state.lastControlMs = Date.now();
-        saveConnConfig();
-        appendCollectedLog(`Button R1 (MANUAL) -> ${state.r1On ? 'ON' : 'OFF'}`);
-        if (state.blynkToken && state.mode === 'blynk') {
-          await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v0=${state.r1On ? 1 : 0}`);
-        }
-      }
-      if (params.r2 !== undefined) {
-        state.manualMode = true; // Pressing Button R2 automatically switches to Manual Mode
-        state.r2On = (params.r2 === 'toggle') ? !state.r2On : Boolean(Number(params.r2));
-        state.lastControlMs = Date.now();
-        saveConnConfig();
-        appendCollectedLog(`Button R2 (MANUAL) -> ${state.r2On ? 'ON' : 'OFF'}`);
-        if (state.blynkToken && state.mode === 'blynk') {
-          await fetchBlynkApi(`update?token=${encodeURIComponent(state.blynkToken)}&v1=${state.r2On ? 1 : 0}`);
-        }
-      }
-      renderUI();
     }
 
     function setControlMode(targetMode) {
-      sendControl({ mode: targetMode === 'manual' ? 'manual' : 'auto' });
-      showBanner(targetMode === 'manual' ? 'Manual Mode Active' : 'Auto Sensor Mode Active');
-    }
-
-    async function triggerBlynkSwitch(num) {
-      const tok = document.getElementById('inpBlynkToken').value.trim();
-      if (tok) state.blynkToken = tok;
-      await sendControl(num === 1 ? { r1: 'toggle' } : { r2: 'toggle' });
+      const isMan = targetMode === 'manual';
+      sendControl({ mode: isMan ? 'manual' : 'auto' });
+      showBanner(isMan
+        ? 'Manual Mode Active — Buttons stay ON/OFF until changed or Auto Mode'
+        : 'Auto Sensor Mode Active — Relays follow LDR & DHT22 thresholds');
     }
 
     function applyThresholds() {
       const ltVal = parseInt(document.getElementById('inpLightThresh').value, 10);
       const tt = parseFloat(document.getElementById('inpTempThresh').value);
-      if (isNaN(ltVal) || isNaN(tt)) return;
+      if (isNaN(ltVal) || isNaN(tt)) {
+        showBanner('Enter valid numeric thresholds first');
+        return;
+      }
       const ldrRawVal = ltVal > 100 ? Math.min(4095, Math.max(0, ltVal)) : Math.round((Math.min(100, Math.max(0, ltVal)) / 100) * 4095);
-      sendControl({ ldrThreshRaw: ldrRawVal, tempThresh: tt });
-      showBanner('Rules Saved');
+      const tempClamped = Math.min(80, Math.max(0, tt));
+      sendControl({ ldrThreshRaw: ldrRawVal, tempThresh: tempClamped });
+      syncThresholdInputs();
+      showBanner(`Thresholds Saved — LDR: ${ldrRawVal} | Temp: ${tempClamped.toFixed(1)}°C`);
     }
 
     function pressHardwareButton(btnNum) {
+      if (btnNum === 1) state.btn1Count++;
+      else state.btn2Count++;
       sendControl(btnNum === 1 ? { r1: 'toggle' } : { r2: 'toggle' });
     }
 
@@ -2063,11 +2224,19 @@
       document.getElementById('ctrlCardR1').classList.toggle('active-r1', state.r1On);
       document.getElementById('ctrlCardR2').classList.toggle('active-r2', state.r2On);
       document.getElementById('r1RuleDesc').textContent = state.manualMode
-        ? `Manual Mode active — controlled by Button R1 (press Auto Mode for sensor control)`
-        : `Auto Sensor Rule: LDR > ${ldrThRaw} (${state.lightThreshold}%) → R1 ON, else R1 OFF`;
+        ? (state.r1On
+          ? 'Manual Mode: R1 STAYS ON forever (until turned OFF or changed)'
+          : 'Manual Mode: R1 is OFF (click switch or Button R1 to latch ON)')
+        : (state.r1On
+          ? `Auto Mode: LDR crossed > ${ldrThRaw} (${state.lightThreshold}%) → R1 LATCHED ON forever`
+          : `Auto Mode: Waiting for LDR > ${ldrThRaw} (${state.lightThreshold}%) → turns ON & stays ON`);
       document.getElementById('r2RuleDesc').textContent = state.manualMode
-        ? `Manual Mode active — controlled by Button R2 (press Auto Mode for sensor control)`
-        : `Auto Sensor Rule: Temp > ${state.tempThreshold.toFixed(1)}°C → R2 ON, else R2 OFF`;
+        ? (state.r2On
+          ? 'Manual Mode: R2 STAYS ON forever (until turned OFF or changed)'
+          : 'Manual Mode: R2 is OFF (click switch or Button R2 to latch ON)')
+        : (state.r2On
+          ? `Auto Mode: Temp crossed > ${state.tempThreshold.toFixed(1)}°C → R2 LATCHED ON forever`
+          : `Auto Mode: Waiting for Temp > ${state.tempThreshold.toFixed(1)}°C → turns ON & stays ON`);
 
       const modeTag = state.manualMode ? 'MANUAL' : 'AUTO';
       const b1 = document.getElementById('r1ModeBadge');
@@ -2079,6 +2248,36 @@
       b2.textContent = `${modeTag} · ${state.r2On ? 'R2 ON' : 'R2 OFF'}`;
       b2.style.background = state.r2On ? 'rgba(56,189,248,0.22)' : 'rgba(148,163,184,0.15)';
       b2.style.color = state.r2On ? '#38bdf8' : '#94a3b8';
+
+      const sw1 = document.getElementById('swManualR1');
+      if (sw1) sw1.classList.toggle('on-r1', state.r1On);
+      const sw2 = document.getElementById('swManualR2');
+      if (sw2) sw2.classList.toggle('on-r2', state.r2On);
+
+      const tc1 = document.getElementById('tactileCardR1');
+      if (tc1) tc1.classList.toggle('latched-r1', state.manualMode && state.r1On);
+      const tc2 = document.getElementById('tactileCardR2');
+      if (tc2) tc2.classList.toggle('latched-r2', state.manualMode && state.r2On);
+
+      const c1 = document.getElementById('btn1StateChip');
+      if (c1) {
+        c1.textContent = state.manualMode
+          ? (state.r1On ? 'MANUAL · STAYS ON' : 'MANUAL · OFF')
+          : (state.r1On ? 'AUTO · STAYS ON' : 'AUTO · OFF');
+        c1.classList.toggle('on', state.r1On);
+      }
+      const c2 = document.getElementById('btn2StateChip');
+      if (c2) {
+        c2.textContent = state.manualMode
+          ? (state.r2On ? 'MANUAL · STAYS ON' : 'MANUAL · OFF')
+          : (state.r2On ? 'AUTO · STAYS ON' : 'AUTO · OFF');
+        c2.classList.toggle('on', state.r2On);
+      }
+
+      const legT = document.getElementById('legTempRule');
+      if (legT) legT.textContent = `Temp (°C) [Rule > ${state.tempThreshold.toFixed(1)}°C]`;
+      const legL = document.getElementById('legLightRule');
+      if (legL) legL.textContent = `Light (%) [Rule > ${ldrThRaw} / ${state.lightThreshold}%]`;
 
       renderOledScreen();
 
@@ -2171,11 +2370,13 @@
     window.addEventListener('resize', drawChart);
 
     function openTab(name, btn) {
+      state.activeTab = name;
       document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.getElementById(`tab-${name}`).classList.add('active');
       if (btn) btn.classList.add('active');
       if (name === 'dashboard') setTimeout(drawChart, 30);
+      if (name === 'logs') renderLogTables(true);
     }
 
     // ========================================================================
@@ -2222,6 +2423,21 @@
       }
       if (typeof savedCfg.tempThreshold === 'number') state.tempThreshold = savedCfg.tempThreshold;
       if (typeof savedCfg.manualMode === 'boolean') state.manualMode = savedCfg.manualMode;
+      if (typeof savedCfg.r1AutoLatched === 'boolean') state.r1AutoLatched = savedCfg.r1AutoLatched;
+      if (typeof savedCfg.r2AutoLatched === 'boolean') state.r2AutoLatched = savedCfg.r2AutoLatched;
+      if (state.manualMode) {
+        if (typeof savedCfg.manualTargetR1 === 'boolean') {
+          state.manualTargetR1 = savedCfg.manualTargetR1;
+          state.r1On = savedCfg.manualTargetR1;
+        }
+        if (typeof savedCfg.manualTargetR2 === 'boolean') {
+          state.manualTargetR2 = savedCfg.manualTargetR2;
+          state.r2On = savedCfg.manualTargetR2;
+        }
+      } else {
+        state.r1On = state.r1AutoLatched;
+        state.r2On = state.r2AutoLatched;
+      }
 
       document.getElementById('inpEspIp').value = state.espIp;
       document.getElementById('inpBlynkToken').value = state.blynkToken;
@@ -2235,7 +2451,7 @@
       renderUI();
       setTimeout(drawChart, 50);
 
-      // Auto-connect: Direct IP if opened on ESP32 IP, else Blynk Cloud if on GitHub Pages / HTTPS!
+      // Auto-connect: Direct IP if hosted on ESP32 / reachable on local LAN, else Blynk Cloud HTTPS!
       if (isHostedOnEsp || params.get('ip')) {
         setMode('ip');
       } else if (window.location.protocol === 'https:' || params.get('blynk')) {
@@ -2243,7 +2459,21 @@
       } else if (savedCfg.mode === 'ip' && state.espIp) {
         setMode('ip');
       } else {
-        setMode('blynk');
+        // Smart LAN probe when opened locally (file:// or http://): prefer real 1s ESP32 IP if reachable!
+        let foundLanHost = null;
+        for (const candidate of [...new Set([state.espIp, 'esp32.local'].filter(Boolean))]) {
+          try {
+            const probe = await fetchWithTimeout(`http://${candidate}/api/status`, 1200);
+            if (probe.ok) { foundLanHost = candidate; break; }
+          } catch (_) { }
+        }
+        if (foundLanHost) {
+          state.espIp = foundLanHost;
+          document.getElementById('inpEspIp').value = foundLanHost;
+          setMode('ip');
+        } else {
+          setMode('blynk');
+        }
       }
     })();
   </script>
