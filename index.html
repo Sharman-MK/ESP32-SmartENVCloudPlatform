@@ -818,10 +818,6 @@
           <span class="dot"></span>
           <span id="connText">Connecting...</span>
         </div>
-        <div class="mode-seg">
-          <button id="btnModeIp" onclick="setMode('ip')">🔌 ESP32 IP</button>
-          <button id="btnModeCloud" class="active" onclick="setMode('blynk')">☁️ Blynk Cloud</button>
-        </div>
       </div>
     </div>
   </header>
@@ -866,17 +862,6 @@
           <input type="text" id="inpBlynkToken" value="GCpqNk8PODnfv9sGSPTZPqlu3Z2djQCD" placeholder="Blynk Auth Token" />
           <button class="btn btn-green" onclick="connectBlynkCloud()">Connect Blynk</button>
           <button class="btn btn-outline" onclick="copyPublicShareLink()" title="Copy shareable link">🔗 Share</button>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-          <button class="btn btn-amber" id="btnBlynkV0" onclick="triggerBlynkSwitch(1)" style="flex:1;justify-content:center;">
-            ⚡ Blynk Switch 1 (V0 · R1): OFF
-          </button>
-          <button class="btn" id="btnBlynkV1" onclick="triggerBlynkSwitch(2)" style="flex:1;justify-content:center;">
-            ⚡ Blynk Switch 2 (V1 · R2): OFF
-          </button>
-        </div>
-        <div class="helper-note" style="margin-top:7px;">
-          Datastreams: <code>V0</code>=Switch 1 (R1), <code>V1</code>=Switch 2 (R2), <code>V2</code>=Temp (°C), <code>V3</code>=Humidity (%), <code>V4</code>=Ambient Light (0–4095).
         </div>
       </div>
     </div>
@@ -1663,8 +1648,6 @@
       state.mode = newMode;
       if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
 
-      document.getElementById('btnModeIp').classList.toggle('active', newMode === 'ip');
-      document.getElementById('btnModeCloud').classList.toggle('active', newMode === 'blynk');
       document.getElementById('httpsMixedWarn').style.display = 'none';
 
       if (newMode === 'ip') {
@@ -2045,11 +2028,6 @@
       b2.textContent = state.r2LatchedOn ? 'R2 ON · LATCHED' : (state.r2On ? 'R2 ON' : 'R2 OFF');
       b2.style.background = state.r2On ? 'rgba(56,189,248,0.22)' : 'rgba(148,163,184,0.15)';
       b2.style.color = state.r2On ? '#38bdf8' : '#94a3b8';
-
-      const bv0 = document.getElementById('btnBlynkV0');
-      if (bv0) bv0.textContent = `⚡ Blynk Switch 1 (V0 · R1): ${state.r1On ? 'ON' : 'OFF'}`;
-      const bv1 = document.getElementById('btnBlynkV1');
-      if (bv1) bv1.textContent = `⚡ Blynk Switch 2 (V1 · R2): ${state.r2On ? 'ON' : 'OFF'}`;
 
       renderOledScreen();
 
