@@ -38,11 +38,12 @@
  *   Field 1: Temperature (°C) | Field 2: Humidity (%) | Field 3: LDR Raw
  *   Field 4: Relay 1 (0/1)    | Field 5: Relay 2 (0/1)
  *
- * Serial Monitor Commands (115200 baud & Web Inbuilt Serial Monitor):
+ * Serial Monitor Commands (115200 baud):
  *   LDR <0-4095>  (or LDR <0-100>%)  -> Set LDR threshold for Relay 1 (e.g. LDR 2500)
  *   TEMP <°C>                        -> Set Temp threshold for Relay 2 (e.g. TEMP 26.5)
  *   SET <ldr> <temp>                 -> Set both thresholds at once (e.g. SET 2500 26.5)
- *   STATUS / HELP                    -> Show current thresholds & sensor state
+ *   AUTO / MANUAL                    -> Switch between Auto Mode (sensors) and Manual Mode (buttons)
+ *   STATUS / HELP                    -> Show current mode, thresholds & sensor state
  */
 
 int ldrThreshold = 2000;    // 0 - 4095 (above = R1 ON, below = R1 OFF)
@@ -54,8 +55,7 @@ WiFiMulti wifiMulti;
 WebServer server(80);
 
 bool r1State = false, r2State = false;
-bool lastLdrHigh = false, lastTempHigh = false;
-bool firstLdrRead = true, firstTempRead = true;
+bool manualMode = false; // false = AUTO (sensor control), true = MANUAL (button control)
 bool oledDirty = true, lastWifiUp = false;
 int lastLdr = 0;
 uint32_t btn1Count = 0, btn2Count = 0, serialMsgSeq = 0;
@@ -76,19 +76,23 @@ void updateRelays() {
   digitalWrite(PIN_RELAY_2, r2State ? RELAY_ON : RELAY_OFF);
 }
 
-void applyNewThresholds(bool ldrUpdated, bool tempUpdated) {
-  if (ldrUpdated) {
-    lastLdrHigh = (lastLdr > ldrThreshold);
-    r1State = lastLdrHigh;
-    firstLdrRead = false;
-  }
-  if (tempUpdated && !isnan(lastTemp)) {
-    lastTempHigh = (lastTemp > tempThreshold);
-    r2State = lastTempHigh;
-    firstTempRead = false;
+bool applyAutoSensors() {
+  bool prev1 = r1State, prev2 = r2State;
+  r1State = (lastLdr > ldrThreshold);
+  if (!isnan(lastTemp)) {
+    r2State = (lastTemp > tempThreshold);
   }
   updateRelays();
-  syncBlynkRelays();
+  return (r1State != prev1 || r2State != prev2);
+}
+
+void applyNewThresholds(bool ldrUpdated, bool tempUpdated) {
+  (void)ldrUpdated;
+  (void)tempUpdated;
+  if (!manualMode) {
+    applyAutoSensors();
+    syncBlynkRelays();
+  }
   oledDirty = true;
 }
 
@@ -118,10 +122,30 @@ String processSerialCommand(String raw) {
   String cmd0 = tok[0];
   cmd0.toUpperCase();
 
+  if (cmd0 == "AUTO") {
+    manualMode = false;
+    applyAutoSensors();
+    syncBlynkRelays();
+    oledDirty = true;
+    String msg = "[Serial] Switched to AUTO MODE (Sensor Control) -> R1:" + String(r1State ? "ON" : "OFF") +
+                 " | R2:" + String(r2State ? "ON" : "OFF");
+    Serial.println(msg);
+    return msg;
+  }
+
+  if (cmd0 == "MANUAL" || cmd0 == "MAN") {
+    manualMode = true;
+    oledDirty = true;
+    String msg = "[Serial] Switched to MANUAL MODE (Button Control)";
+    Serial.println(msg);
+    return msg;
+  }
+
   if (cmd0 == "HELP" || cmd0 == "?" || cmd0 == "STATUS" || cmd0 == "THRESH") {
-    String msg = "[Serial] Thresholds -> LDR:" + String(ldrThreshold) +
+    String msg = "[Serial] Mode:" + String(manualMode ? "MANUAL" : "AUTO") +
+                 " | LDR:" + String(ldrThreshold) +
                  " (" + String(constrain(map(ldrThreshold, 0, 4095, 0, 100), 0, 100)) + "%)" +
-                 " | TEMP:" + String(tempThreshold, 1) + "C | Use: LDR <0-4095> or TEMP <C>";
+                 " | TEMP:" + String(tempThreshold, 1) + "C | Use: LDR <0-4095> | TEMP <C> | AUTO | MANUAL";
     Serial.println(msg);
     return msg;
   }
@@ -199,12 +223,14 @@ BLYNK_CONNECTED() {
 }
 
 BLYNK_WRITE(V0) {
+  manualMode = true; // Pressing button automatically switches to Manual Mode
   r1State = (param.asInt() != 0);
   updateRelays();
   oledDirty = true;
 }
 
 BLYNK_WRITE(V1) {
+  manualMode = true; // Pressing button automatically switches to Manual Mode
   r2State = (param.asInt() != 0);
   updateRelays();
   oledDirty = true;
@@ -237,6 +263,9 @@ void drawOled(float temp, float hum, int ldr) {
   u8g2.setFont(u8g2_font_6x10_tf);
 
   u8g2.drawUTF8(2, 1, "ESP32 Monitor");
+  u8g2.setFont(u8g2_font_5x7_tf);
+  u8g2.drawUTF8(102, 2, manualMode ? "MAN" : "AUTO");
+  u8g2.setFont(u8g2_font_6x10_tf);
   u8g2.drawLine(0, 11, 127, 11);
 
   char buf[32];
@@ -289,6 +318,7 @@ void sendStatusJson() {
                 ",\"ldrRaw\":" + String(lastLdr) +
                 ",\"r1On\":" + String(r1State ? "true" : "false") +
                 ",\"r2On\":" + String(r2State ? "true" : "false") +
+                ",\"manualMode\":" + String(manualMode ? "true" : "false") +
                 ",\"tempThreshold\":" + String(tempThreshold, 1) +
                 ",\"lightThreshold\":" + String(lightThPct) +
                 ",\"ldrThresholdRaw\":" + String(ldrThreshold) +
@@ -301,11 +331,26 @@ void sendStatusJson() {
 
 void handleApiControl() {
   bool ldrUpd = false, tempUpd = false;
+  if (server.hasArg("mode")) {
+    String m = server.arg("mode");
+    m.toLowerCase();
+    if (m == "auto") {
+      manualMode = false;
+      applyAutoSensors();
+      syncBlynkRelays();
+      oledDirty = true;
+    } else if (m == "manual") {
+      manualMode = true;
+      oledDirty = true;
+    }
+  }
   if (server.hasArg("r1")) {
+    manualMode = true; // Pressing Button R1 automatically switches to Manual Mode
     String v = server.arg("r1");
     r1State = (v == "toggle") ? !r1State : (v == "1" || v == "true");
   }
   if (server.hasArg("r2")) {
+    manualMode = true; // Pressing Button R2 automatically switches to Manual Mode
     String v = server.arg("r2");
     r2State = (v == "toggle") ? !r2State : (v == "1" || v == "true");
   }
@@ -420,20 +465,22 @@ void loop() {
     }
   }
 
-  // Button 1 (Pin 16): Toggle Relay 1 anytime
+  // Button 1 (Pin 16): Automatically switches to Manual Mode & toggles Relay 1
   if (digitalRead(PIN_BTN_1) == LOW && now - lastBtn1Ms > 250) {
     lastBtn1Ms = now;
     btn1Count++;
+    manualMode = true;
     r1State = !r1State;
     updateRelays();
     syncBlynkRelays();
     oledDirty = true;
   }
 
-  // Button 2 (Pin 17): Toggle Relay 2 anytime
+  // Button 2 (Pin 17): Automatically switches to Manual Mode & toggles Relay 2
   if (digitalRead(PIN_BTN_2) == LOW && now - lastBtn2Ms > 250) {
     lastBtn2Ms = now;
     btn2Count++;
+    manualMode = true;
     r2State = !r2State;
     updateRelays();
     syncBlynkRelays();
@@ -449,34 +496,22 @@ void loop() {
     float temp = dht.readTemperature();
     float hum = dht.readHumidity();
 
-    bool relayChanged = false;
-    bool ldrHigh = (ldr > ldrThreshold);
-    if (firstLdrRead || ldrHigh != lastLdrHigh) {
-      lastLdrHigh = ldrHigh;
-      r1State = ldrHigh;
-      firstLdrRead = false;
-      relayChanged = true;
-    }
-
-    if (!isnan(temp)) {
-      bool tempHigh = (temp > tempThreshold);
-      if (firstTempRead || tempHigh != lastTempHigh) {
-        lastTempHigh = tempHigh;
-        r2State = tempHigh;
-        firstTempRead = false;
-        relayChanged = true;
-      }
-    }
-
     lastLdr = ldr;
     lastTemp = temp;
     lastHum = hum;
     oledDirty = true;
 
-    updateRelays();
-    if (relayChanged) syncBlynkRelays();
+    // In Auto Mode, relays turn ON and OFF continuously based on sensors
+    if (!manualMode) {
+      if (applyAutoSensors()) {
+        syncBlynkRelays();
+      }
+    } else {
+      updateRelays();
+    }
 
-    Serial.printf("LDR:%d | T:%.1fC | H:%.0f%% | R1:%s | R2:%s\n",
+    Serial.printf("MODE:%s | LDR:%d | T:%.1fC | H:%.0f%% | R1:%s | R2:%s\n",
+                  manualMode ? "MANUAL" : "AUTO",
                   ldr, temp, hum,
                   r1State ? "ON" : "OFF",
                   r2State ? "ON" : "OFF");
